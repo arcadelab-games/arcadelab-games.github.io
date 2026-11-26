@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#140c0a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>WAITING · Arcade Lab</title>
+<meta name="description" content="WAITING – a free story game made with AI. You are a dog: catch the sunbeam, bring the slippers and wait for your owner to come home. Plus Croc Mode. Play in your browser on phone or PC.">
+<link rel="canonical" href="https://arcadelab-games.github.io/games/10-waiting.html">
+<meta property="og:title" content="WAITING · Arcade Lab"><meta property="og:description" content="WAITING – a free story game made with AI. You are a dog: catch the sunbeam, bring the slippers and wait for your owner to come home. Plus Croc Mode. Play in your browser on phone or PC.">
+<meta property="og:url" content="https://arcadelab-games.github.io/games/10-waiting.html"><meta property="og:image" content="https://arcadelab-games.github.io/img/og.png"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="../img/logo.svg">
+<style>
+  html,body{margin:0;height:100%;background:#140c0a;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;overscroll-behavior:none}
+  body{display:flex;align-items:center;justify-content:center;height:100dvh}
+  canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;box-shadow:0 0 60px rgba(0,0,0,.6)}
+</style>
+</head>
+<body>
+<canvas id="c" width="180" height="320"></canvas>
+<script>
+(() => {
+// WAITING — you are a dog. Your only job: wait for your owner to come home.
+const W = 180, H = 320, STEP = 1 / 60, FLOOR = 236, DOOR_X = 148, HOUR = 1.6; // seconds per in-game hour
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+const REC = /[?&]rec/.test(location.search);
+const F = {A:'010101111101101',B:'110101110101110',C:'011100100100011',D:'110101101101110',E:'111100110100111',F:'111100110100100',G:'011100101101011',H:'101101111101101',I:'111010010010111',J:'001001001101010',K:'101101110101101',L:'100100100100111',M:'101111111101101',N:'101111111111101',O:'010101101101010',P:'110101110100100',Q:'010101101110011',R:'110101110101101',S:'011100010001110',T:'111010010010010',U:'101101101101111',V:'101101101101010',W:'101101111111101',X:'101101010101101',Y:'101101010010010',Z:'111001010100111','0':'111101101101111','1':'010110010010111','2':'110001010100111','3':'110001010001110','4':'101101111001001','5':'111100110001110','6':'011100111101111','7':'111001010010010','8':'111101111101111','9':'111101111001110','!':'010010010000010',':':'000010000010000','-':'000000111000000','%':'101001010100101','.':'000000000000010','/':'001001010100100',' ':'000000000000000'};
+F['#'] = '101111101111101'; F["'"] = '010010000000000'; F['?'] = '110001010000010'; F[':'] = '000010000010000'; F['+'] = '000010111010000';
+const WIDE = {M: '1000111011101011000110001', W: '1000110001101011101110001'};
+function text(s, x, y, k, col, align, shadow) {
+  s = String(s).toUpperCase();
+  const gw = ch => WIDE[ch] ? 5 : 3, w = [...s].reduce((a, ch) => a + (gw(ch) + 1) * k, 0) - k;
+  if (align === 'c') x = Math.round(x - w / 2); else if (align === 'r') x -= w;
+  for (const ch of s) {
+    const n = gw(ch), g = WIDE[ch] || (F[ch] || F[' ']);
+    for (let p = 0; p < n * 5; p++) if (g[p] === '1') {
+      const px = x + (p % n) * k, py = y + ((p / n) | 0) * k;
+      if (shadow !== false) { ctx.fillStyle = 'rgba(10,6,4,.85)'; ctx.fillRect(px + k, py + k, k, k); }
+      ctx.fillStyle = col; ctx.fillRect(px, py, k, k);
+    }
+    x += (n + 1) * k;
+  }
+}
+
+// ---------- sprites ----------
+const DOG = {
+  run1: ['..........DD....', '.........BBBBB..', '.........BBEBBB.', '.........BBBBMMN', 'B.......BBBBMM..', '.BBBBBBBBBBBB...', '..BBBBBBBBBBB...', '..BWWWWWWWBB....', '..BB......BB....', '.B..B....B..B...', '.B...B..B....B..'],
+  run2: ['..........DD....', '.........BBBBB..', '.........BBEBBB.', '.........BBBBMMN', '.B......BBBBMM..', 'B.BBBBBBBBBBB...', '..BBBBBBBBBBB...', '..BWWWWWWWBB....', '...BB....BB.....', '...B.B...B.B....', '...B..B..B..B...'],
+  sit:  ['..........DD....', '.........BBBBB..', '.........BBEBBB.', '.........BBBBMMN', '........BBBBMM..', '.......BBBBBB...', '......BBBBBBB...', 'B....BBBWWBB....', '.B..BBBBWWBB....', '..BBBBBBB.BB....', '...BBBBBB.BB....'],
+  lie:  ['................', '................', '................', '................', '................', '................', '..........DD....', '.........BBBBB..', 'B.......BBBBXBBN', '.BBBBBBBBBBBBMM.', '..BBBBBBBBBBBBB.']
+};
+const PERSON = {
+  a: ['...HHHH...', '..HHHHHH..', '..HFFFFH..', '..FEFFEF..', '..FFFFFF..', '...FFFF...', '....FF....', '..SSSSSS..', '.SSSSSSSS.', 'SSSSSSSSSS', 'SS.SSSS.SS', 'SS.SSSS.SS', 'SS.SSSS.SS', 'FF.SSSS.FF', '...SSSS...', '...PPPP...', '...PPPP...', '...PP.PP..', '...PP.PP..', '...PP.PP..', '...PP.PP..', '...PP.PP..', '...PP.PP..', '..KKK.KKK.'],
+  b: ['...HHHH...', '..HHHHHH..', '..HFFFFH..', '..FEFFEF..', '..FFFFFF..', '...FFFF...', '....FF....', '..SSSSSS..', '.SSSSSSSS.', 'SSSSSSSSSS', 'SS.SSSS.SS', 'SS.SSSS.SS', 'SS.SSSS.SS', 'FF.SSSS.FF', '...SSSS...', '...PPPP...', '...PPPP...', '..PP..PP..', '..PP..PP..', '.PP....PP.', '.PP....PP.', 'PP......PP', 'PP......PP', 'KK......KK']
+};
+const CROC = {
+  walk1: ['...............DD.......', '..............DEDD......', '.......GGGGGGGGGGGGGGGGG', 'GGGGGGGGGGGGGGGGGGWGWGWG', '...GGGLLLLLLLLLGGGGGGGGG', '.....GG.....GG..........', '....GG.....GG...........'],
+  walk2: ['...............DD.......', '..............DEDD......', '.......GGGGGGGGGGGGGGGGG', 'GGGGGGGGGGGGGGGGGGWGWGWG', '...GGGLLLLLLLLLGGGGGGGGG', '......GG.....GG.........', '.......GG.....GG........'],
+  lie:   ['........................', '...............DD.......', '..............DEDD......', '.......GGGGGGGGGGGGGGGGG', 'GGGGGGGGGGGGGGGGGGWGWGWG', '...GGGLLLLLLLLLGGGGGGGGG', '.....G......G...........'],
+  chomp: ['...............DD...GGG.', '..............DEDDGGW.W.', '.......GGGGGGGGGGGG.....', 'GGGGGGGGGGGGGGGGGGW.W...', '...GGGLLLLLLLLLGGGGGGGGG', '.....GG.....GG..........', '....GG.....GG...........']
+};
+function crocPal(eyes) { return {G: '#4f8a3a', D: '#3a6a2a', E: eyes ? '#ffe04a' : '#3a6a2a', W: '#f2f2e0', L: '#9cc070'}; }
+const BURGLAR = {H: '#2a2a2a', F: '#9a8070', E: '#ffffff', S: '#3a4050', P: '#2e3240', K: '#e8e8e8'};
+const PJ = {H: '#3a2a1e', F: '#efc39a', E: '#2a1a14', S: '#7a9ad0', P: '#7a9ad0', K: '#c05050'};
+function sprite(rows, x, y, pal, flip, z) {
+  const w = rows[0].length; z = z || 2;
+  for (let r = 0; r < rows.length; r++) for (let c = 0; c < w; c++) {
+    const k = rows[r][flip ? w - 1 - c : c]; if (k === '.' || !pal[k]) continue;
+    ctx.fillStyle = pal[k]; ctx.fillRect(x + c * z, y + r * z, z, z);
+  }
+}
+const mix = (a, b, t) => '#' + [0, 1, 2].map(i => Math.round(parseInt(a.substr(1 + i * 2, 2), 16) * (1 - t) + parseInt(b.substr(1 + i * 2, 2), 16) * t).toString(16).padStart(2, '0')).join('');
+function dogPal(age, sleep) {
+  return {B: mix('#d39a3c', '#c9ab80', age), D: mix('#8a5a22', '#8f7a60', age), E: '#1a1010', N: '#1a1010', M: mix('#f0d9a8', '#f2f2f2', age), W: mix('#f0d9a8', '#eee6d8', age), X: sleep ? mix('#d39a3c', '#c9ab80', age) : '#1a1010'};
+}
+function personPal(age) { return {H: mix('#3a2a1e', '#c8c8c8', age), F: '#efc39a', E: '#2a1a14', S: mix('#4a6fa5', '#6a7a8a', age * .5), P: '#2e3550', K: '#17171f'}; }
+
+// ---------- the story: chosen days of one dog's life ----------
+const DAYS = [
+  {day: 1,    arrive: 18.0, speed: 1,   age: 0,   oage: 0},
+  {day: 365,  arrive: 20.5, speed: .85, age: .25, oage: .15},
+  {day: 1825, arrive: 22.0, speed: .65, age: .6,  oage: .4},
+  {day: 4380, arrive: 23.3, speed: .45, age: 1,   oage: .7},
+  {day: 4381, arrive: null, speed: .35, age: 1,   oage: .9}   // the door doesn't open
+];
+
+// ---------- state ----------
+const S = {mode: 'title', t: 0, di: 0, hour: 7, dog: null, slip: null, sun: 0, tasks: {sun: 0, slip: 0, door: 0}, door: 0, owner: null, hearts: [], events: [], fade: 0, fadeTo: 0, msg: '', msgT: 0, heard: 0, phase: 'day', phaseT: 0, ownerWalk: null, dim: 0};
+let inp = {l: 0, r: 0, j: 0}, jumpLatch = false;
+
+function startDay(i) {
+  S.di = i; const D = DAYS[i];
+  S.hour = 7; S.mode = 'room'; S.phase = 'day'; S.phaseT = 0; S.door = 0; S.owner = null; S.heard = 0; S.dim = 0;
+  S.dog = {x: 30, y: FLOOR, vx: 0, vy: 0, face: 1, carry: false, anim: 0, pose: 'sit', sleep: false};
+  S.slip = {x: 78, y: FLOOR, held: false, done: false};
+  S.tasks = {sun: 0, slip: 0, door: 0}; S.sun = 0;
+  S.shoe = null; S.burglar = null; S.found = 0; S.hug = 0; S.fade = 0; S.chompT = 0; S.shake = 0;
+  S.events.push('day');
+}
+const CROCDAY = {day: 1, arrive: 18.0, speed: .8, age: 0, oage: .1};
+function D() { return S.croc ? CROCDAY : DAYS[S.di]; }
+function startCroc() { S.croc = true; S.night = null; startDay(0); }
+function sunPatch() { // the sunbeam on the floor drifts with the hour
+  const h = S.hour; if (h < 8 || h > 16) return null;
+  const x = 18 + (h - 8) * 12, a = Math.min(1, (h - 8) * 2, (16 - h) * 2);
+  return {x0: x, x1: x + 30, a};
+}
+
+function tick(dt) {
+  S.t += dt; S.msgT = Math.max(0, S.msgT - dt);
+  for (const h of S.hearts) { h.y -= 14 * dt; h.x += Math.sin(S.t * 3 + h.k) * 6 * dt; h.l -= dt; }
+  S.hearts = S.hearts.filter(h => h.l > 0);
+  if (S.mode === 'room') roomStep(dt);
+  else if (S.mode === 'hall') hallStep(dt);
+}
+
+function dogPhysics(dt, ctrl) {
+  const d = S.dog, sp = 46 * D().speed;
+  let mv = ctrl ? (inp.r - inp.l) : 0;
+  d.vx = mv * sp;
+  if (mv) d.face = mv;
+  if (S.croc && ctrl && inp.j && !jumpLatch) { jumpLatch = true; d.snapT = .35; S.events.push('snap'); }
+  else if (ctrl && inp.j && !jumpLatch && d.y >= FLOOR) { d.vy = -(70 + 40 * D().speed); jumpLatch = true; S.events.push('jump'); }
+  if (!inp.j) jumpLatch = false;
+  d.vy += 320 * dt; d.x += d.vx * dt; d.y += d.vy * dt;
+  if (d.y >= FLOOR) { d.y = FLOOR; d.vy = 0; }
+  d.x = Math.max(16, Math.min(DOOR_X - 12, d.x));
+  d.anim += Math.abs(d.vx) * dt * .25;
+  d.pose = d.y < FLOOR ? 'run1' : (Math.abs(d.vx) > 1 ? (((d.anim | 0) % 2) ? 'run2' : 'run1') : (d.sleep ? 'lie' : 'sit'));
+}
+
+function roomStep(dt) {
+  const d = S.dog, Dd = D();
+  S.phaseT += dt;
+  if (S.phase === 'day') {
+    S.ff = S.tasks.sun && S.tasks.slip && d.x > DOOR_X - 44 && (!Dd.arrive || S.hour < Dd.arrive - 1);
+    S.hour += dt / HOUR * (S.ff ? 3 : 1);
+    dogPhysics(dt, true);
+    // sunbeam: stand in it to warm up
+    const p = sunPatch();
+    if (p && d.x > p.x0 + 2 && d.x < p.x1 - 2 && d.y >= FLOOR && !S.tasks.sun) { S.sun += dt; if (S.sun > 1.2) { S.tasks.sun = 1; S.events.push('sun'); heart(d.x, d.y - 28, 2); } }
+    // slippers: touch to pick up, bring them to the mat
+    const sl = S.slip;
+    if (!sl.held && !sl.done && Math.abs(d.x + d.face * (S.croc ? 30 : 12) - sl.x) < 8 && d.y >= FLOOR - 2) { sl.held = true; S.events.push('pickup'); }
+    if (sl.held) { sl.x = d.x + d.face * (S.croc ? 32 : 15); sl.y = d.y - (S.croc ? 9 : 10); if (d.x > DOOR_X - 28) { sl.held = false; sl.done = true; sl.x = DOOR_X - 10; sl.y = FLOOR; S.tasks.slip = 1; S.events.push('drop'); if (S.croc) { sl.chewed = 1; S.events.push('chew'); } heart(d.x, d.y - 28, 2); } }
+    // footsteps in the hallway
+    if (Dd.arrive && S.hour > Dd.arrive - .8 && !S.heard) { S.heard = 1; S.events.push('steps'); }
+    if (Dd.arrive && S.hour >= Dd.arrive) { S.phase = 'open'; S.phaseT = 0; S.owner = {x: W + 6, walk: 0}; S.events.push('door'); S.tasks.door = d.x > DOOR_X - 30 ? 1 : 0; }
+    if (!Dd.arrive && S.hour >= 23.98) { S.hour = 23.98; S.phase = 'nodoor'; S.phaseT = 0; S.events.push('nodoor'); }
+  } else if (S.phase === 'open') {
+    S.door = Math.min(1, S.door + dt * 1.6);
+    const o = S.owner;
+    if (S.door > .6 && o.x > DOOR_X + 2) { o.x -= 22 * dt; o.walk += dt * 6; }
+    // the dog runs to the door on its own and jumps up
+    const target = DOOR_X - 22; inp = {l: d.x > target + 1 ? 1 : 0, r: d.x < target - 1 ? 1 : 0, j: 0};
+    if (!S.croc && Math.abs(d.x - target) < 3 && S.phaseT > 1.2 && d.y >= FLOOR && ((S.phaseT * 2.2) | 0) % 2 === 0) inp.j = 1;
+    dogPhysics(dt, true); inp = {l: 0, r: 0, j: 0};
+    if (S.phaseT > 1.2 && ((S.phaseT * 6) | 0) !== (((S.phaseT - dt) * 6) | 0)) heart(d.x + 6 + (S.hearts.length % 5) * 4 - 8, d.y - 28, 2.2);
+    if (S.phaseT > 1.25 && S.phaseT - dt <= 1.25) S.events.push(S.croc ? 'snap' : 'bark');
+    if (S.croc) d.snap = ((S.phaseT * 3) | 0) % 2 && S.phaseT > 1.2 && S.phaseT < 3;
+    if (S.phaseT > 4.2) { S.phase = 'end'; S.phaseT = 0; }
+  } else if (S.phase === 'end') {
+    S.fade = Math.min(1, S.phaseT / .8);
+    if (S.phaseT > 1) { S.fade = 0; if (S.croc) startNight(); else if (S.di < DAYS.length - 1) startDay(S.di + 1); }
+  } else if (S.phase === 'night') {
+    S.hour += dt / HOUR * .5; const b = S.burglar;
+    dogPhysics(dt, true);
+    d.snapT = Math.max(0, (d.snapT || 0) - dt);
+    if (!b && S.hour >= 2.2) { S.burglar = {x: W + 6, walk: 0, state: 'enter', t: 0}; S.events.push('creak'); }
+    if (b) {
+      b.t += dt;
+      if (b.state === 'enter') { S.door = Math.min(1, S.door + dt * .5); if (S.door > .7) b.state = 'sneak'; }
+      else if (b.state === 'sneak') {
+        b.x -= 13 * dt; b.walk += dt * 3;
+        // the croc bites if its jaws are open next to him
+        if (d.snapT > 0 && Math.abs(b.x - (d.x + d.face * 34)) < 14) { b.state = 'flee'; b.t = 0; S.shake = .45; S.chompT = 1.6; S.events.push('chomp'); S.shoe = {x: b.x, y: FLOOR, held: false, done: false}; }
+        if (b.x < 70) { b.state = 'leave'; b.t = 0; }
+      } else if (b.state === 'flee' || b.state === 'leave') {
+        b.x += (b.state === 'flee' ? 70 : 24) * dt; b.walk += dt * 10; b.hop = b.state === 'flee' ? Math.abs(Math.sin(b.t * 14)) * 6 : 0;
+        if (b.x > W + 20) { b.state = 'gone'; S.events.push('slam'); }
+      } else if (b.state === 'gone') S.door = Math.max(0, S.door - dt * 2);
+    }
+    S.chompT = Math.max(0, (S.chompT || 0) - dt); S.shake = Math.max(0, (S.shake || 0) - dt);
+    const sh = S.shoe;
+    if (sh && !sh.held && !sh.done && Math.abs(d.x + d.face * 30 - sh.x) < 10) { sh.held = true; S.events.push('pickup'); }
+    if (sh && sh.held) { sh.x = d.x + d.face * 32; sh.y = d.y - 9; if (d.x > DOOR_X - 34) { sh.held = false; sh.done = true; sh.x = DOOR_X - 26; sh.y = FLOOR; S.events.push('drop'); S.tasks.guard = 1; } }
+    if ((sh && sh.done && b && b.state === 'gone' && S.door <= 0) || (b && b.state === 'gone' && !sh && S.phaseT > 30)) { S.phase = 'nightend'; S.phaseT = 0; }
+  } else if (S.phase === 'nightend') {
+    S.fade = Math.min(1, S.phaseT / .8);
+    if (S.phaseT > 1.1) { S.fade = 0; S.phase = 'morning'; S.phaseT = 0; S.hour = 7.2; S.owner = {x: -12, walk: 0, pj: 1}; S.burglar = null; d.x = 46; d.face = 1; d.vx = 0; }
+  } else if (S.phase === 'morning') {
+    S.hour += dt / HOUR * .3; const o = S.owner;
+    d.pose = 'walk1';
+    if (o.x < DOOR_X - 40) { o.x += 30 * dt; o.walk += dt * 5; o.stopT = S.phaseT; }
+    else if (!S.found) { if (S.phaseT - o.stopT > 1.6) { S.found = 1; S.events.push('hug'); } }
+    if (S.found && S.phaseT - o.stopT > 6 && !REC) theEnd('croc');
+    if (S.found && S.shoe && ((S.phaseT * 5) | 0) !== (((S.phaseT - dt) * 5) | 0)) heart(d.x + 6 + (S.hearts.length % 5) * 4 - 8, d.y - 22, 2.6);
+  } else if (S.phase === 'theend') {
+    S.fade = Math.min(.75, S.phaseT / 1.2);
+  } else if (S.phase === 'nodoor') {
+    // midnight. the dog lies down by the door and waits
+    d.sleep = true; d.pose = 'lie';
+    S.dim = Math.min(.22, S.phaseT * .06);
+    if (S.phaseT > 6) { S.mode = 'hall'; S.ownerWalk = {x: 10, walk: 0, t: 0}; S.events.push('switch'); }
+  } else if (S.phase === 'reunion') {
+    const o = S.owner; S.door = Math.min(1, S.door + dt * 1.2); S.dim = Math.max(0, S.dim - dt * .3);
+    if (S.door > .6 && o.x > DOOR_X - 14) { o.x -= 16 * dt; o.walk += dt * 5; }
+    if (S.phaseT > 1.4) d.sleep = false;
+    if (S.phaseT > 2.0) { // old legs, but he still runs
+      const target = o.x - 24; d.face = 1;
+      if (d.x < target - 1) { d.x += 26 * dt; d.anim += 26 * dt * .25; d.pose = ((d.anim | 0) % 2) ? 'run2' : 'run1'; }
+      else { d.pose = 'sit'; if (!S.hug) { S.hug = 1; S.events.push('hug'); } }
+    }
+    if (S.hug && ((S.phaseT * 5) | 0) !== (((S.phaseT - dt) * 5) | 0)) heart(d.x + 10 + (S.hearts.length % 5) * 4 - 8, d.y - 34, 3);
+    if (S.phaseT > 9 && !REC) theEnd('dog');
+  }
+}
+function startNight() {
+  S.phase = 'night'; S.phaseT = 0; S.hour = 1.6; S.owner = null; S.door = 0; S.burglar = null; S.shoe = null; S.found = 0;
+  S.tasks = {guard: 0}; const d = S.dog; d.x = 56; d.face = 1; d.vx = 0; S.events.push('night');
+}
+function theEnd(which) {
+  if (S.phase === 'theend') return; S.phase = 'theend'; S.phaseT = 0; S.events.push('theend');
+  try { const v = JSON.parse(localStorage.getItem('waiting_save') || '{}'); v[which] = 1; localStorage.setItem('waiting_save', JSON.stringify(v)); } catch (e) {}
+}
+function saved() { try { return JSON.parse(localStorage.getItem('waiting_save') || '{}'); } catch (e) { return {}; } }
+function heart(x, y, l) { S.hearts.push({x, y, l, k: Math.random() * 6}); }
+
+function hallStep(dt) {
+  const o = S.ownerWalk; o.t += dt;
+  const mv = inp.r - inp.l; o.x += mv * 24 * dt; o.x = Math.max(6, Math.min(156, o.x)); if (mv) o.walk += dt * 5;
+  if (o.x >= 150) { // the door
+    S.mode = 'room'; S.phase = 'reunion'; S.phaseT = 0; S.door = 0; S.owner = {x: W + 6, walk: 0, bag: true}; S.hug = 0; S.events.push('door');
+  }
+}
+
+// ---------- drawing ----------
+function skyCol(h) {
+  const k = [[6, '#1b1f3a'], [8, '#8fc3e8'], [15, '#9ed0ef'], [18, '#f2a65a'], [19.5, '#7a4a7a'], [21, '#1b1f3a'], [24, '#0c0e1e']];
+  for (let i = 0; i < k.length - 1; i++) if (h >= k[i][0] && h <= k[i + 1][0]) return mix(k[i][1], k[i + 1][1], (h - k[i][0]) / (k[i + 1][0] - k[i][0]));
+  return '#0c0e1e';
+}
+function night(h) { if (S.phase === 'night' || S.phase === 'nightend') return 1.25; if (h < 6) return 1; return h < 18 ? 0 : Math.min(1, (h - 18) / 3); }
+function drawRoom() {
+  const Dd = D(), h = S.hour, age = Dd.age;
+  // wall: wallpaper fades over the years
+  ctx.fillStyle = mix('#6b4a5e', '#5c5454', age); ctx.fillRect(0, 40, W, FLOOR - 40);
+  ctx.fillStyle = mix('#7a5870', '#666060', age); for (let x = 4; x < W; x += 12) ctx.fillRect(x, 40, 3, FLOOR - 40);
+  ctx.fillStyle = '#3a2a2a'; ctx.fillRect(0, FLOOR - 6, W, 6);
+  // window
+  ctx.fillStyle = '#3b2a22'; ctx.fillRect(12, 76, 52, 66);
+  ctx.fillStyle = skyCol(h); ctx.fillRect(15, 79, 46, 60);
+  if (h > 20) { ctx.fillStyle = '#f4f0d8'; ctx.fillRect(48, 86, 5, 5); for (const [a, b] of [[20, 90], [30, 84], [40, 100], [24, 112]]) ctx.fillRect(a, b, 1, 1); }
+  ctx.fillStyle = '#3b2a22'; ctx.fillRect(37, 79, 2, 60); ctx.fillRect(15, 108, 46, 2);
+  // photos on the wall: one more for every year together
+  const photos = Math.min(5, 1 + Math.floor(Dd.day / 365));
+  for (let i = 0; i < photos; i++) { const x = 74 + (i % 3) * 22, y = 96 + Math.floor(i / 3) * 24; ctx.fillStyle = '#c9a45c'; ctx.fillRect(x, y, 16, 14); ctx.fillStyle = '#e8dcc0'; ctx.fillRect(x + 2, y + 2, 12, 10); ctx.fillStyle = '#d39a3c'; ctx.fillRect(x + 3, y + 8, 5, 3); ctx.fillStyle = '#4a6fa5'; ctx.fillRect(x + 9, y + 5, 3, 6); }
+  // clock
+  const cx = 104, cy = 64; ctx.fillStyle = '#e8dcc0'; ctx.beginPath(); ctx.arc(cx, cy, 10, 0, 6.29); ctx.fill(); ctx.strokeStyle = '#3b2a22'; ctx.lineWidth = 2; ctx.stroke();
+  const hh = (h % 12) / 12 * 6.283 - 1.571, mm = (h % 1) * 6.283 - 1.571; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(hh) * 5, cy + Math.sin(hh) * 5); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(mm) * 8, cy + Math.sin(mm) * 8); ctx.stroke();
+  // door + hallway light
+  const op = S.door;
+  ctx.fillStyle = '#2a1c16'; ctx.fillRect(DOOR_X - 2, 164, 30, FLOOR - 164);
+  if (op > 0) { ctx.fillStyle = '#ffe3a8'; ctx.fillRect(DOOR_X, 166, 26, FLOOR - 166); ctx.fillStyle = 'rgba(255,227,168,.25)'; ctx.beginPath(); ctx.moveTo(DOOR_X, FLOOR); ctx.lineTo(DOOR_X - 40 * op, FLOOR + 30); ctx.lineTo(DOOR_X + 26, FLOOR + 30); ctx.lineTo(DOOR_X + 26, FLOOR); ctx.fill(); }
+  const dw = Math.round(26 * (1 - op * .85));
+  ctx.fillStyle = '#8a5a3a'; ctx.fillRect(DOOR_X + 26 - dw, 166, dw, FLOOR - 166);
+  ctx.fillStyle = '#6e4428'; if (dw > 8) { ctx.fillRect(DOOR_X + 26 - dw + 3, 170, dw - 6, 26); ctx.fillRect(DOOR_X + 26 - dw + 3, 202, dw - 6, 28); }
+  ctx.fillStyle = '#e0b84a'; ctx.fillRect(DOOR_X + 26 - dw + 3, 202, 2, 2);
+  // owner in the doorway (drawn before the floor line)
+  if (S.owner) { const o = S.owner, oa = (S.phase === 'reunion') ? .95 : Dd.oage; sprite(((o.walk | 0) % 2) ? PERSON.b : PERSON.a, Math.round(o.x - 10), FLOOR - 48, o.pj ? PJ : personPal(oa), !!o.pj); if (o.bag) { ctx.fillStyle = '#5a3a2a'; ctx.fillRect(Math.round(o.x) + 10, FLOOR - 18, 14, 18); ctx.fillStyle = '#2a1a14'; ctx.fillRect(Math.round(o.x) + 14, FLOOR - 21, 6, 3); } }
+  // floor
+  ctx.fillStyle = '#6a4630'; ctx.fillRect(0, FLOOR, W, H - FLOOR);
+  ctx.fillStyle = '#5a3a26'; for (let y = FLOOR + 8; y < H; y += 9) ctx.fillRect(0, y, W, 1);
+  for (let y = FLOOR; y < H; y += 9) for (let x = ((y / 9) % 2) * 20; x < W; x += 40) ctx.fillRect(x, y, 1, 9);
+  // mat + bed
+  ctx.fillStyle = '#8a3a3a'; ctx.fillRect(DOOR_X - 26, FLOOR, 30, 3);
+  ctx.fillStyle = '#5a6a9a'; ctx.fillRect(6, FLOOR - 5, 34, 5); ctx.fillStyle = '#6a7aaa'; ctx.fillRect(8, FLOOR - 7, 30, 3);
+  // sunbeam
+  const p = sunPatch();
+  if (p && S.phase === 'day') { ctx.fillStyle = `rgba(255,230,150,${(.35 * p.a).toFixed(2)})`; ctx.beginPath(); ctx.moveTo(p.x0, FLOOR); ctx.lineTo(p.x1, FLOOR); ctx.lineTo(p.x1 + 10, FLOOR + 8); ctx.lineTo(p.x0 + 10, FLOOR + 8); ctx.fill(); ctx.fillStyle = `rgba(255,230,150,${(.12 * p.a).toFixed(2)})`; ctx.beginPath(); ctx.moveTo(38, 110); ctx.lineTo(61, 110); ctx.lineTo(p.x1, FLOOR); ctx.lineTo(p.x0, FLOOR); ctx.fill(); }
+  // slippers
+  const sl = S.slip; if (sl) { const sx = Math.round(sl.x), sy = Math.round(sl.y); ctx.fillStyle = '#4a7ac0'; ctx.fillRect(sx - 8, sy - 4, 7, 4); ctx.fillRect(sx + 1, sy - 4, sl.chewed ? 3 : 7, 4); ctx.fillStyle = '#e8e8f0'; ctx.fillRect(sx - 8, sy - 6, 3, 2); if (!sl.chewed) ctx.fillRect(sx + 1, sy - 6, 3, 2); if (sl.chewed) { ctx.fillStyle = '#4a7ac0'; ctx.fillRect(sx + 6, sy - 1, 1, 1); ctx.fillRect(sx + 9, sy - 2, 1, 1); ctx.fillRect(sx + 12, sy - 1, 1, 1); ctx.fillStyle = '#e8e8f0'; ctx.fillRect(sx + 8, sy - 1, 1, 1); } }
+  const sh = S.shoe; if (sh) { const sx = Math.round(sh.x), sy = Math.round(sh.y); ctx.fillStyle = '#e8e8e8'; ctx.fillRect(sx - 6, sy - 5, 12, 5); ctx.fillRect(sx - 6, sy - 8, 6, 3); ctx.fillStyle = '#d04040'; ctx.fillRect(sx - 4, sy - 4, 8, 1); ctx.fillStyle = '#555'; ctx.fillRect(sx - 6, sy - 1, 12, 1); }
+  // dog
+  const d = S.dog;
+  if (S.croc) {
+    const b = S.burglar, dark = S.phase === 'night';
+    const eyes = !dark || (b && b.state !== 'enter' && Math.abs(b.x - d.x) < 60) || (S.chompT > 0);
+    const pose = (d.snapT > 0 || d.snap) ? 'chomp' : (Math.abs(d.vx) > 1 ? (((d.anim | 0) % 2) ? 'walk2' : 'walk1') : (dark ? 'lie' : 'walk1'));
+    sprite(CROC[pose], Math.round(d.x - 36), Math.round(d.y - 21), crocPal(eyes), d.face < 0, 3);
+    if (dark && eyes) { const ex = Math.round(d.x - 36 + (d.face < 0 ? 24 : 45) + 1), ey = Math.round(d.y - 21 + (pose === 'lie' ? 6 : 3) + 1); const g = ctx.createRadialGradient(ex, ey, 0, ex, ey, 9); g.addColorStop(0, 'rgba(255,224,74,.55)'); g.addColorStop(1, 'rgba(255,224,74,0)'); S._eye = {ex, ey, g}; } else S._eye = null;
+  } else
+  sprite(DOG[d.pose], Math.round(d.x - 16), Math.round(d.y - 22), dogPal(age, d.sleep), d.face < 0);
+  if (S.heard && S.phase === 'day' && S.hour < (Dd.arrive || 99)) { text('!', Math.round(d.x), Math.round(d.y) - 40 - ((S.t * 6 | 0) % 2), 2, '#ffe08a', 'c'); }
+  if (d.sleep) for (let i = 0; i < 3; i++) { const z = (S.t * .7 + i / 3) % 1; text('Z', Math.round(d.x + 10 + z * 12), Math.round(d.y - 22 - z * 22), 2, `rgba(220,220,255,${(1 - z).toFixed(2)})`); }
+  if (age > .5 && Math.abs(d.vx) > 1 && ((S.t * 3) | 0) % 2) { ctx.fillStyle = '#f2f2f2'; ctx.fillRect(Math.round(d.x + d.face * 17), Math.round(d.y - 14), 2, 2); }
+  // light: day / evening / night (a lamp keeps the room warm)
+  const n = night(h);
+  if (S.phase === 'night' || S.phase === 'nightend') {
+    ctx.fillStyle = 'rgba(4,5,18,.74)'; ctx.fillRect(0, 40, W, H - 40);
+    if (S.door > 0) { ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = `rgba(255,220,150,${(.22 * S.door).toFixed(2)})`; ctx.fillRect(DOOR_X, 166, 26, FLOOR - 166); ctx.globalCompositeOperation = 'source-over'; }
+    const b = S.burglar;
+    if (b && (b.state === 'sneak' || b.state === 'enter')) { // flashlight
+      ctx.globalCompositeOperation = 'lighter'; const fx = b.x - 8, fy = FLOOR - 26;
+      const g = ctx.createRadialGradient(fx, fy, 2, fx - 40, fy + 10, 60); g.addColorStop(0, 'rgba(255,240,180,.38)'); g.addColorStop(1, 'rgba(255,240,180,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(fx - 80, fy - 26); ctx.lineTo(fx - 80, fy + 40); ctx.closePath(); ctx.fill(); ctx.globalCompositeOperation = 'source-over';
+    }
+    const bg = S.burglar; if (bg && bg.state !== 'gone') sprite(((bg.walk | 0) % 2) ? PERSON.b : PERSON.a, Math.round(bg.x - 10), FLOOR - 48 - Math.round(bg.hop || 0), BURGLAR, bg.state === 'flee' || bg.state === 'leave');
+    if (S._eye) { ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = S._eye.g; ctx.fillRect(S._eye.ex - 9, S._eye.ey - 9, 18, 18); ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = '#ffe04a'; ctx.fillRect(S._eye.ex - 1, S._eye.ey - 1, 2, 2); }
+  } else if (n > 0) { ctx.fillStyle = `rgba(10,12,40,${(n * .45 + S.dim).toFixed(2)})`; ctx.fillRect(0, 40, W, H - 40); const g = ctx.createRadialGradient(100, 150, 4, 100, 150, 110); g.addColorStop(0, `rgba(255,200,120,${(.22 * n * (1 - S.dim * 1.5)).toFixed(2)})`); g.addColorStop(1, 'rgba(255,200,120,0)'); ctx.fillStyle = g; ctx.fillRect(0, 40, W, H - 40); }
+  for (const hh2 of S.hearts) drawHeart(hh2.x, hh2.y, Math.min(1, hh2.l));
+  if (S.chompT > 0) { const k = S.chompT > 1.3 ? 4 : 3; text('CHOMP!', W / 2, 120, k, '#9cff57', 'c'); }
+  if (S.phase === 'morning' && S.owner) { const o = S.owner;
+    if (o.x >= DOOR_X - 40 && !S.found) text('?', Math.round(o.x), FLOOR - 62 - ((S.t * 4 | 0) % 2), 2, '#ffffff', 'c');
+    if (S.found) { if (S.shoe) { text('!', Math.round(o.x), FLOOR - 62, 2, '#ffe08a', 'c'); text('GOOD BOY', W / 2, 140, 3, '#ffe08a', 'c'); } else { text('...', Math.round(o.x), FLOOR - 62, 2, '#ffffff', 'c'); text('NO EVIDENCE', W / 2, 140, 2, '#cfd5ee', 'c'); text('NEXT TIME, CHOMP', W / 2, 160, 1, '#9cff57', 'c'); } } }
+}
+function drawHeart(x, y, a) {
+  x = Math.round(x); y = Math.round(y); ctx.fillStyle = `rgba(255,80,110,${a.toFixed(2)})`;
+  ctx.fillRect(x - 5, y, 4, 3); ctx.fillRect(x + 1, y, 4, 3); ctx.fillRect(x - 5, y + 2, 10, 3); ctx.fillRect(x - 3, y + 5, 6, 2); ctx.fillRect(x - 1, y + 7, 2, 2);
+}
+function drawHall() {
+  const o = S.ownerWalk;
+  ctx.fillStyle = '#4a5a70'; ctx.fillRect(0, 40, W, FLOOR - 40);
+  ctx.fillStyle = '#56667e'; for (let x = 0; x < W; x += 16) ctx.fillRect(x, 40, 8, FLOOR - 40);
+  for (const lx of [40, 130]) { ctx.fillStyle = '#ffe9b0'; ctx.fillRect(lx - 6, 42, 12, 3); const g = ctx.createRadialGradient(lx, 46, 2, lx, 46, 70); g.addColorStop(0, 'rgba(255,233,176,.35)'); g.addColorStop(1, 'rgba(255,233,176,0)'); ctx.fillStyle = g; ctx.fillRect(lx - 70, 40, 140, 160); }
+  // neighbours' doors and ours
+  for (const [x, n] of [[20, '5'], [80, '6'], [150, '7']]) { ctx.fillStyle = '#1e1612'; ctx.fillRect(x - 2, 164, 30, FLOOR - 164); ctx.fillStyle = x === 150 ? '#8a5a3a' : '#5a4a42'; ctx.fillRect(x, 166, 26, FLOOR - 166); ctx.fillStyle = '#e0b84a'; ctx.fillRect(x + 3, 202, 2, 2); text(n, x + 13, 172, 1, '#e0b84a', 'c', false); }
+  ctx.fillStyle = '#5a5a66'; ctx.fillRect(0, FLOOR, W, H - FLOOR); ctx.fillStyle = '#4a4a56'; for (let x = 0; x < W; x += 20) ctx.fillRect(x, FLOOR, 1, H - FLOOR);
+  sprite(((o.walk | 0) % 2) ? PERSON.b : PERSON.a, Math.round(o.x - 10), FLOOR - 48, personPal(.95), true);
+  ctx.fillStyle = '#5a3a2a'; ctx.fillRect(Math.round(o.x) - 24, FLOOR - 18, 14, 18); ctx.fillStyle = '#2a1a14'; ctx.fillRect(Math.round(o.x) - 20, FLOOR - 21, 6, 3);
+}
+function clockStr(h) { const m = Math.floor(h * 60) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); }
+function hud() {
+  ctx.fillStyle = '#140c0a'; ctx.fillRect(0, 0, W, 40);
+  if (S.mode === 'hall') { text('PLAYER 2', 6, 8, 2, '#ffe08a'); text('THE OWNER', 6, 24, 1, '#cfd5ee'); return; }
+  const Dd = D();
+  if (S.croc) text('CROC MODE', 6, 8, 2, '#9cff57'); else text('DAY ' + Dd.day, 6, 8, 2, '#ffe08a');
+  text(clockStr(S.hour), W - 6, 8, 2, S.hour > 21 ? '#ff9a7a' : '#ffffff', 'r');
+  const T = S.croc && S.phase !== 'day' && S.phase !== 'open' && S.phase !== 'end' ? [['GUARD THE HOUSE', S.tasks.guard]] : [['SUN', S.tasks.sun], ['SLIPPERS', S.tasks.slip], ['DOOR', S.tasks.door]];
+  let x = 6; for (const [n, v] of T) { text((v ? '+' : '-') + n, x, 27, 1, v ? '#9cff57' : '#7a6a60'); x += (n.length + 1) * 4 + 8; }
+}
+function draw() {
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+  if (S.mode === 'title') { drawTitle(); return; }
+  ctx.save(); if (S.shake > 0) ctx.translate(Math.round(Math.sin(S.t * 90) * 3), Math.round(Math.cos(S.t * 70) * 2));
+  if (S.mode === 'room') drawRoom(); else if (S.mode === 'hall') drawHall();
+  ctx.restore();
+  hud();
+  if (S.phase === 'nodoor' && S.mode === 'room' && S.phaseT > 2.2) text("THE DOOR DIDN'T OPEN", W / 2, 150, 1, '#cfd5ee', 'c');
+  if (S.mode === 'room' && S.phase === 'reunion' && S.hug) { text('WELCOME', W / 2, 146, 3, '#ffe08a', 'c'); text('HOME', W / 2, 168, 3, '#ffe08a', 'c'); }
+  if (S.fade > 0) { ctx.fillStyle = `rgba(0,0,0,${S.fade.toFixed(2)})`; ctx.fillRect(0, 0, W, H); }
+  if (S.phase === 'theend') { text('THE END', W / 2, 120, 4, '#ffe08a', 'c'); if (S.phaseT > 1.2) { text(S.croc ? 'CHOMP GUARDED THE HOUSE' : 'THANK YOU FOR WAITING', W / 2, 156, 1, '#cfd5ee', 'c'); if (((S.t * 2) | 0) % 2 === 0) text('TAP TO CONTINUE', W / 2, 190, 2, '#ffffff', 'c'); } }
+  if (S.ff && S.phase === 'day') text('>>', W - 8, 46, 2, 'rgba(255,224,138,.8)', 'r');
+  if (!REC && (S.mode === 'room' || S.mode === 'hall') && S.phase !== 'theend') pads();
+  if (S.mode === 'room' && S.phase === 'day' && S.phaseT < 1.6) { const a = Math.max(0, 1 - S.phaseT / 1.6); ctx.fillStyle = `rgba(0,0,0,${(a * .8).toFixed(2)})`; ctx.fillRect(0, 40, W, H - 40); if (S.croc) { text('MEET', W / 2, 124, 3, '#ffffff', 'c'); text('CHOMP', W / 2, 146, 4, '#9cff57', 'c'); } else text('DAY ' + D().day, W / 2, 140, 3, '#ffe08a', 'c'); }
+  if (S.mode === 'room' && S.phase === 'night' && S.phaseT < 1.6) { const a = Math.max(0, 1 - S.phaseT / 1.6); ctx.fillStyle = `rgba(0,0,0,${(a * .8).toFixed(2)})`; ctx.fillRect(0, 40, W, H - 40); text('NIGHT', W / 2, 130, 3, '#cfd5ee', 'c'); text('02:00', W / 2, 152, 2, '#cfd5ee', 'c'); }
+  if (S.mode === 'hall' && S.ownerWalk.t < 2.4) { const a = Math.max(0, 1 - S.ownerWalk.t / 2.4); ctx.fillStyle = `rgba(0,0,0,${(a * .85).toFixed(2)})`; ctx.fillRect(0, 40, W, H - 40); text('NOW YOU ARE', W / 2, 120, 2, '#ffffff', 'c'); text('THE OWNER', W / 2, 140, 3, '#ffe08a', 'c'); }
+}
+function pads() {
+  const y = H - 26, a = 'rgba(255,255,255,.16)', on = 'rgba(255,224,138,.45)';
+  ctx.fillStyle = inp.l ? on : a; ctx.beginPath(); ctx.moveTo(18, y + 10); ctx.lineTo(34, y); ctx.lineTo(34, y + 20); ctx.fill();
+  ctx.fillStyle = inp.r ? on : a; ctx.beginPath(); ctx.moveTo(W - 18, y + 10); ctx.lineTo(W - 34, y); ctx.lineTo(W - 34, y + 20); ctx.fill();
+  ctx.fillStyle = inp.j ? on : a; ctx.fillRect(W / 2 - 24, y + 2, 48, 16); text(S.croc ? 'BITE' : 'JUMP', W / 2, y + 7, 1, '#140c0a', 'c', false);
+}
+function drawTitle() {
+  ctx.fillStyle = '#140c0a'; ctx.fillRect(0, 0, W, H);
+  // a small doorway scene
+  ctx.fillStyle = '#2a1c16'; ctx.fillRect(98, 150, 30, 76); ctx.fillStyle = '#8a5a3a'; ctx.fillRect(100, 152, 26, 74); ctx.fillStyle = '#e0b84a'; ctx.fillRect(103, 188, 2, 2);
+  ctx.fillStyle = '#6a4630'; ctx.fillRect(0, 226, W, 94); ctx.fillStyle = '#8a3a3a'; ctx.fillRect(74, 226, 30, 3);
+  sprite(DOG.sit, 58, 204, dogPal(0, false), false);
+  const g = ctx.createRadialGradient(113, 226, 2, 113, 226, 60); g.addColorStop(0, 'rgba(255,227,168,.18)'); g.addColorStop(1, 'rgba(255,227,168,0)'); ctx.fillStyle = g; ctx.fillRect(40, 160, 150, 100);
+  text('WAITING', W / 2, 60, 5, '#ffe08a', 'c');
+  text("HE'LL BE HOME SOON", W / 2, 100, 1, '#cfd5ee', 'c');
+  sprite(CROC.lie, 4, 206, crocPal(true), false, 2);
+  const sv = saved();
+  for (let i = 0; i < 2; i++) {
+    const x = i ? 96 : 8, sel = S.sel === i;
+    ctx.fillStyle = sel ? '#ffe08a' : 'rgba(255,255,255,.12)'; ctx.fillRect(x, 240, 76, 30);
+    text(i ? 'CROC MODE' : 'DOG STORY', x + 38, 247, 1, sel ? '#140c0a' : '#ffffff', 'c', false);
+    text(i ? '1 NIGHT' : '5 DAYS', x + 38, 259, 1, sel ? '#5a3a26' : '#a08a80', 'c', false);
+    if (sv[i ? 'croc' : 'dog']) text('+DONE', x + 38, 274, 1, '#9cff57', 'c');
+  }
+  if (((S.t * 2) | 0) % 2 === 0) text('TAP TO START', W / 2, 288, 1, '#ffffff', 'c');
+  text('MOVE: ARROWS / SIDES   JUMP: UP', W / 2, 304, 1, '#a08a80', 'c');
+}
+
+// ---------- audio ----------
+let ac = null;
+function actx() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch (e) {} }
+function sfx(f1, f2, d, v, type) {
+  if (REC || !ac) return;
+  const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime; o.type = type || 'square';
+  o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + d); g.gain.setValueAtTime(v || .05, t); g.gain.exponentialRampToValueAtTime(.001, t + d);
+  o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + d);
+}
+let mT = 0, mStep = 0;
+const MCH = [[48, 55, 60, 64], [43, 50, 55, 59], [45, 52, 57, 60], [41, 48, 53, 57]];
+const MEL = [[72, 0, 71, 72, 0, 67, 0, 0], [71, 0, 69, 71, 0, 74, 0, 0], [72, 0, 71, 69, 0, 64, 0, 0], [65, 0, 67, 69, 0, 72, 0, 0]];
+function note(m, t, d, v, type) { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.value = 440 * Math.pow(2, (m - 69) / 12); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .01); g.gain.exponentialRampToValueAtTime(.0005, t + d); o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + d + .05); }
+function music() {
+  if (REC || !ac || ac.state !== 'running') return;
+  const quiet = S.mode === 'title' ? .6 : S.phase === 'nodoor' ? 0 : (S.phase === 'night' ? .35 : 1);
+  const step = 60 / 76 / 2;
+  if (mT < ac.currentTime) mT = ac.currentTime + .05;
+  while (mT < ac.currentTime + .25) {
+    const bar = ((mStep / 8) | 0) % 4, k = mStep % 8, ch = MCH[bar];
+    if (quiet > 0) {
+      if (k === 0) { note(ch[0] - 12, mT, 2.4, .05 * quiet, 'triangle'); for (const m of ch.slice(1)) note(m, mT, 2.2, .012 * quiet, 'sine'); }
+      if (k === 4) note(ch[0], mT, 1.2, .03 * quiet, 'triangle');
+      if (MEL[bar][k] && S.phase !== 'night') note(MEL[bar][k], mT, .9, .03 * quiet, 'sine');
+    }
+    mT += step; mStep++;
+  }
+}
+let evSeen = 0;
+function playEvents() { while (evSeen < S.events.length) { const e = S.events[evSeen++]; if (e === 'bark') { sfx(500, 300, .12, .06); setTimeout(() => sfx(520, 320, .12, .06), 180); } else if (e === 'pickup' || e === 'drop' || e === 'sun') sfx(660, 990, .12, .04, 'triangle'); else if (e === 'door') sfx(120, 80, .3, .05); else if (e === 'jump') sfx(300, 500, .08, .03); else if (e === 'chomp') { sfx(200, 60, .25, .08); sfx(90, 40, .3, .08); } else if (e === 'snap') sfx(400, 200, .06, .04); else if (e === 'creak') sfx(180, 260, .6, .02); else if (e === 'steps') { for (let i = 0; i < 4; i++) setTimeout(() => sfx(90, 60, .06, .05), i * 350); } } if (S.events.length > 200) { S.events.splice(0, evSeen); evSeen = 0; } }
+
+// ---------- input ----------
+const keys = {};
+function updKeys() { inp.l = keys.ArrowLeft || keys.KeyA ? 1 : 0; inp.r = keys.ArrowRight || keys.KeyD ? 1 : 0; inp.j = keys.ArrowUp || keys.KeyW || keys.Space ? 1 : 0; }
+S.sel = 0;
+function go(sel) { S.sel = sel; if (sel) startCroc(); else { S.croc = false; startDay(0); } }
+function begin(code, fx, fy) {
+  actx();
+  if (S.mode === 'title') {
+    if (code === 'ArrowLeft' || code === 'KeyA') { S.sel = 0; return true; }
+    if (code === 'ArrowRight' || code === 'KeyD') { S.sel = 1; return true; }
+    if (fx != null) { if (fy > .7 && fy < .87) go(fx < .5 ? 0 : 1); else go(S.sel); return true; }
+    if (code === 'Space' || code === 'Enter' || code === 'ArrowUp' || code === 'KeyW') { go(S.sel); return true; }
+    return true;
+  }
+  if (S.phase === 'theend' && S.phaseT > 1.2) { S.mode = 'title'; S.phase = ''; S.fade = 0; S.croc = false; S.hearts = []; return true; }
+  return false;
+}
+addEventListener('keydown', e => { if (e.repeat) return; if (begin(e.code)) { e.preventDefault(); return; } keys[e.code] = true; updKeys(); if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault(); });
+addEventListener('keyup', e => { keys[e.code] = false; updKeys(); });
+const touches = new Map();
+function updTouch() { inp.l = inp.r = inp.j = 0; for (const x of touches.values()) { if (x < .33) inp.l = 1; else if (x > .67) inp.r = 1; else inp.j = 1; } }
+addEventListener('pointerdown', e => { const r = cv.getBoundingClientRect(); if (begin(null, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height)) return; touches.set(e.pointerId, (e.clientX - r.left) / r.width); updTouch(); });
+addEventListener('pointerup', e => { touches.delete(e.pointerId); updTouch(); });
+addEventListener('pointercancel', e => { touches.delete(e.pointerId); updTouch(); });
+
+function fit() { const k = Math.min(innerWidth / W, innerHeight / H); cv.style.width = Math.floor(W * k) + 'px'; cv.style.height = Math.floor(H * k) + 'px'; }
+addEventListener('resize', fit); fit();
+
+window.GAME = {S, tick, draw, startDay, startCroc, startNight, DAYS, setInput: (l, r, j) => { inp = {l, r, j}; }, FLOOR, DOOR_X, sunPatch};
+if (!REC) {
+  let last = performance.now(), acc = 0;
+  (function loop(now) { acc += Math.min(.1, (now - last) / 1000); last = now; while (acc >= STEP) { tick(STEP); acc -= STEP; } playEvents(); music(); draw(); requestAnimationFrame(loop); })(last);
+} else draw();
+})();
+
+</script>
+<a id="al-home" href="../index.html" aria-label="Back to Arcade Lab">&#9664; ARCADE LAB</a>
+<style>#al-home{position:fixed;top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));z-index:9;font:bold 12px/1 monospace;letter-spacing:1px;color:#f9c80e;background:rgba(0,0,0,.6);border:2px solid #f9c80e;padding:9px 10px;text-decoration:none}#al-home.hide{display:none}</style>
+<script>setInterval(function(){var a=document.getElementById('al-home');if(window.GAME&&GAME.S)a.classList.toggle('hide',GAME.S.mode!=='title');},250);</script>
+<script src="../play.js?v=1"></script>
+</body>
+</html>

@@ -7,9 +7,9 @@
 <link rel="icon" type="image/svg+xml" href="img/logo.svg">
 <link rel="apple-touch-icon" href="img/logo-192.png">
 <title>Arcade Lab · Retro games made with AI</title>
-<meta name="description" content="10 retro browser games made with AI: story campaigns with 16 levels, bosses and stars, Neon Dash: Impossible and the story game WAITING. Play free on phone, tablet or computer.">
+<meta name="description" content="11 retro browser games made with AI: story campaigns with 16 levels, bosses and stars, Neon Dash: Impossible, the story game WAITING and COMMENT DASH, a game designed by YouTube comments. Play free on phone, tablet or computer.">
 <meta property="og:title" content="Arcade Lab">
-<meta property="og:description" content="10 retro games made with AI. 140 levels. Play in your browser.">
+<meta property="og:description" content="11 retro games made with AI. 141 levels. Play in your browser.">
 <link rel="canonical" href="https://arcadelab-games.github.io/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Arcade Lab">
@@ -19,7 +19,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://arcadelab-games.github.io/img/og.png">
 
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Arcade Lab","url":"https://arcadelab-games.github.io/","description":"10 retro browser games made with AI, free to play."}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Arcade Lab","url":"https://arcadelab-games.github.io/","description":"11 retro browser games made with AI, free to play."}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
@@ -116,8 +116,8 @@ tr.me td{color:var(--yellow);background:#1b1b3a}
 <section class="hero"><div class="wrap">
   <img class="emblem" src="img/logo.svg" alt="Arcade Lab logo: a pixel arcade cabinet" width="240" height="240">
   <h1>ARCADE<br>LAB</h1>
-  <p>10 RETRO GAMES MADE BY AI. STORY CAMPAIGNS WITH BOSSES, ENDLESS MODES, ONE IMPOSSIBLE CHALLENGE AND A STORY ABOUT A DOG WHO WAITS. PLAY FREE IN YOUR BROWSER.</p>
-  <div class="stats"><div><span>10</span> GAMES</div><div><span>140</span> LEVELS</div><div><span>9</span> STORIES</div><div id="today-wrap" hidden><span id="today">0</span> PLAYS TODAY</div></div>
+  <p>11 RETRO GAMES MADE BY AI. STORY CAMPAIGNS WITH BOSSES, ENDLESS MODES, ONE IMPOSSIBLE CHALLENGE AND A STORY ABOUT A DOG WHO WAITS. PLAY FREE IN YOUR BROWSER.</p>
+  <div class="stats"><div><span>11</span> GAMES</div><div><span>141</span> LEVELS</div><div><span>10</span> STORIES</div><div id="today-wrap" hidden><span id="today">0</span> PLAYS TODAY</div></div>
   <a class="start" href="#games"><span class="blink">PRESS START</span></a>
 </div></section>
 
@@ -173,7 +173,8 @@ var GAMES = [
   {f:'07-neon-dash', id:'neondash', name:'NEON DASH', genre:'RHYTHM PLATFORMER', story:'JUMP TO THE BEAT, FLIP GRAVITY AND BRING THE MUSIC BACK.', ctl:'TAP / SPACE: JUMP'},
   {f:'08-neon-rail', id:'neonrail', name:'NEON RAIL', genre:'RHYTHM GAME', story:'16 TRACKS OF SYNTHWAVE. RIDE THE GRID TO THE CONDUCTOR.', ctl:'TAP LEFT / RIGHT, F / J'},
   {f:'09-neon-dash-impossible', id:'neondashimp', name:'NEON DASH: IMPOSSIBLE', genre:'HARDCORE PLATFORMER', story:'YOU SAID NEON DASH WAS TOO EASY. 6 BRUTAL LEVELS, AN ENDLESS RUN AND NEON GRIEF: NOBODY HAS BEATEN IT YET.', ctl:'TAP / SPACE: JUMP', imp:true},
-  {f:'10-waiting', id:'waiting', name:'WAITING', genre:'STORY GAME', story:'YOU ARE A DOG. CATCH THE SUNBEAM, BRING THE SLIPPERS AND WAIT FOR YOUR OWNER TO COME HOME. BONUS: CROC MODE.', ctl:'ARROWS / SIDES, UP: JUMP', solo:true}
+  {f:'10-waiting', id:'waiting', name:'WAITING', genre:'STORY GAME', story:'YOU ARE A DOG. CATCH THE SUNBEAM, BRING THE SLIPPERS AND WAIT FOR YOUR OWNER TO COME HOME. BONUS: CROC MODE.', ctl:'ARROWS / SIDES, UP: JUMP', solo:true},
+  {f:'11-comment-dash', id:'cdash', name:'COMMENT DASH', genre:'RUNNER BY YOUR COMMENTS', story:'12 YOUTUBE COMMENTS, 1 GAME. A CROC THAT BRINGS SLIPPERS, A WINDOW TO OPEN, LEGEN-DAIRY MILK, SLOP AND A BOSS YOU BEAT BY WAITING.', ctl:'TAP / SPACE: JUMP', solo:true, key:'cdash_done'}
 ];
 var NAMES = {}; GAMES.forEach(function(g){ NAMES[g.id] = g.name; });
 function save(id){ try { return JSON.parse(localStorage.getItem(id + '_story') || 'null') || {u:0,s:[]}; } catch(e){ return {u:0,s:[]}; } }
@@ -182,11 +183,11 @@ var fmt = function(n){ return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
 var grid = document.getElementById('grid'), rows = document.getElementById('rows'), PLAYS = null;
 function num(i){ return '#' + ('0' + (i + 1)).slice(-2); }
 function soloCard(g, i){
-  var v = {}; try { v = JSON.parse(localStorage.getItem('waiting_save') || '{}'); } catch(e){}
-  var done = (v.dog ? 1 : 0) + (v.croc ? 1 : 0), n = PLAYS && PLAYS[g.id], a = document.createElement('article'); a.className = 'cart';
+  var v = {}; try { v = g.key ? {run: localStorage.getItem(g.key) === '1'} : JSON.parse(localStorage.getItem('waiting_save') || '{}'); } catch(e){}
+  var done = g.key ? (v.run ? 2 : 0) : (v.dog ? 1 : 0) + (v.croc ? 1 : 0), n = PLAYS && PLAYS[g.id], a = document.createElement('article'); a.className = 'cart';
   a.innerHTML = '<a class="shot" href="games/' + g.f + '.html" tabindex="-1" aria-hidden="true"><img src="img/' + g.f + '.png" alt="" loading="lazy"><span class="num">' + num(i) + '</span></a>' +
     '<div class="body"><h3>' + g.name + ' <span class="new">NEW</span></h3><p class="genre">' + g.genre + '</p><p class="story">' + g.story + '</p>' +
-    '<div class="meta"><span class="stars">DOG STORY ' + (v.dog ? '&#10003;' : '&ndash;') + '</span><span>CROC MODE ' + (v.croc ? '&#10003;' : '&ndash;') + '</span></div>' +
+    (g.key ? '<div class="meta"><span class="stars">FINISHED ' + (v.run ? '&#10003;' : '&ndash;') + '</span><span>12 COMMENTS</span></div>' : '<div class="meta"><span class="stars">DOG STORY ' + (v.dog ? '&#10003;' : '&ndash;') + '</span><span>CROC MODE ' + (v.croc ? '&#10003;' : '&ndash;') + '</span></div>') +
     '<div class="bar"><i style="width:' + (done * 50) + '%"></i></div>' +
     '<p class="controls">' + g.ctl + '</p>' + (n ? '<p class="plays">&#9654; ' + fmt(n) + (n === 1 ? ' PLAY' : ' PLAYS') + '</p>' : '') +
     '<a class="play" href="games/' + g.f + '.html">' + (done ? 'PLAY AGAIN' : 'PLAY') + '</a></div>';

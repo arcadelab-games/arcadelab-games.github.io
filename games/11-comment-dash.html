@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#05010f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>COMMENT DASH · Arcade Lab</title>
+<meta name="description" content="COMMENT DASH – a free runner game designed by YouTube comments and built by AI: a crocodile that brings slippers, a window to open, milk, slop and a boss you beat by waiting. Play in your browser.">
+<link rel="canonical" href="https://arcadelab-games.github.io/games/11-comment-dash.html">
+<meta property="og:title" content="COMMENT DASH · Arcade Lab"><meta property="og:description" content="COMMENT DASH – a free runner game designed by YouTube comments and built by AI: a crocodile that brings slippers, a window to open, milk, slop and a boss you beat by waiting. Play in your browser.">
+<meta property="og:url" content="https://arcadelab-games.github.io/games/11-comment-dash.html"><meta property="og:image" content="https://arcadelab-games.github.io/img/og.png"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="../img/logo.svg">
+<style>
+  html,body{margin:0;height:100%;background:#05010f;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;overscroll-behavior:none}
+  body{display:flex;align-items:center;justify-content:center;height:100dvh}
+  canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;box-shadow:0 0 60px rgba(0,0,0,.6)}
+</style>
+</head>
+<body>
+<canvas id="c" width="320" height="180"></canvas>
+<script>
+(() => {
+// COMMENT DASH — a runner designed entirely by viewers' comments, built by AI. Round R unlocks comment #R.
+const W = 320, H = 180, GY = 150, STEP = 1 / 60, CS = 12;
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+const REC = /[?&]rec/.test(location.search);
+const F = {A:'010101111101101',B:'110101110101110',C:'011100100100011',D:'110101101101110',E:'111100110100111',F:'111100110100100',G:'011100101101011',H:'101101111101101',I:'111010010010111',J:'001001001101010',K:'101101110101101',L:'100100100100111',M:'101111111101101',N:'101111111111101',O:'010101101101010',P:'110101110100100',Q:'010101101110011',R:'110101110101101',S:'011100010001110',T:'111010010010010',U:'101101101101111',V:'101101101101010',W:'101101111111101',X:'101101010101101',Y:'101101010010010',Z:'111001010100111','0':'111101101101111','1':'010110010010111','2':'110001010100111','3':'110001010001110','4':'101101111001001','5':'111100110001110','6':'011100111101111','7':'111001010010010','8':'111101111101111','9':'111101111001110','!':'010010010000010',':':'000010000010000','-':'000000111000000','%':'101001010100101','.':'000000000000010','/':'001001010100100',' ':'000000000000000'};
+F['#'] = '101111101111101'; F["'"] = '010010000000000'; F['?'] = '110001010000010'; F[':'] = '000010000010000'; F['+'] = '000010111010000'; F['@'] = '111101111100111'; F['!'] = '010010010000010'; F['.'] = '000000000000010'; F['-'] = '000000111000000'; F[','] = '000000000010100';
+const WIDE = {M: '1000111011101011000110001', W: '1000110001101011101110001'};
+function text(s, x, y, k, col, align, shadow) {
+  s = String(s).toUpperCase();
+  const gw = ch => WIDE[ch] ? 5 : 3, w = [...s].reduce((a, ch) => a + (gw(ch) + 1) * k, 0) - k;
+  if (align === 'c') x = Math.round(x - w / 2); else if (align === 'r') x -= w;
+  for (const ch of s) {
+    const n = gw(ch), g = WIDE[ch] || (F[ch] || F[' ']);
+    for (let p = 0; p < n * 5; p++) if (g[p] === '1') {
+      const px = x + (p % n) * k, py = y + ((p / n) | 0) * k;
+      if (shadow !== false) { ctx.fillStyle = 'rgba(0,0,0,.8)'; ctx.fillRect(px + k, py + k, k, k); }
+      ctx.fillStyle = col; ctx.fillRect(px, py, k, k);
+    }
+    x += (n + 1) * k;
+  }
+}
+function sprite(rows, x, y, pal, flip, z) {
+  const w = rows[0].length; z = z || 1;
+  for (let r = 0; r < rows.length; r++) for (let c = 0; c < w; c++) {
+    const k = rows[r][flip ? w - 1 - c : c]; if (k === '.' || !pal[k]) continue;
+    ctx.fillStyle = pal[k]; ctx.fillRect(x + c * z, y + r * z, z, z);
+  }
+}
+const CROC = ['...............DD.......', '..............DEDD......', '.......GGGGGGGGGGGGGGGGG', 'GGGGGGGGGGGGGGGGGGWGWGWG', '...GGGLLLLLLLLLGGGGGGGGG', '.....GG.....GG..........', '....GG.....GG...........'];
+const CROC2 = ['...............DD.......', '..............DEDD......', '.......GGGGGGGGGGGGGGGGG', 'GGGGGGGGGGGGGGGGGGWGWGWG', '...GGGLLLLLLLLLGGGGGGGGG', '......GG.....GG.........', '.......GG.....GG........'];
+const CROCJ = ['...............DD...GGG.', '..............DEDDGGW.W.', '.......GGGGGGGGGGGG.....', 'GGGGGGGGGGGGGGGGGGW.W...', '...GGGLLLLLLLLLGGGGGGGGG', '.....GG.....GG..........', '....GG.....GG...........'];
+const CPAL = {G: '#4f8a3a', D: '#3a6a2a', E: '#ffe04a', W: '#f2f2e0', L: '#9cc070'};
+const PERSON = ['...HHHH...', '..HHHHHH..', '..HFFFFH..', '..FEFFEF..', '..FFFFFF..', '...FFFF...', '....FF....', '..SSSSSS..', '.SSSSSSSS.', 'SSSSSSSSSS', 'SS.SSSS.SS', 'SS.SSSS.SS', 'FF.SSSS.FF', '...SSSS...', '...PPPP...', '..PP..PP..', '..PP..PP..', '.PP....PP.', '.PP....PP.', 'PP......PP', 'KK......KK'];
+const BPAL = {H: '#2a2a2a', F: '#c8a080', E: '#ffffff', S: '#3a4050', P: '#2e3240', K: '#e8e8e8'};
+const DOG = ['..........DD....', '.........BBBBB..', '.........BBEBBB.', '.........BBBBMMN', '........BBBBMM..', '.......BBBBBB...', '......BBBBBBB...', 'B....BBBWWBB....', '.B..BBBBWWBB....', '..BBBBBBB.BB....', '...BBBBBB.BB....'];
+const DPAL = {B: '#d39a3c', D: '#8a5a22', E: '#1a1010', N: '#1a1010', M: '#f0d9a8', W: '#f0d9a8'};
+
+const MISERY = ['AGAIN?', 'WHY DO I EVEN TRY', 'I JUST WANTED TO GO HOME', 'THIS IS FINE', 'NOBODY LIKES ME', 'TELL MY MOM I TRIED', 'I AM JUST A CUBE', 'IT WAS ALWAYS SPIKES'];
+const COMMENTS = [
+  null,
+  {who: '@goodboycringyy', said: '5 STAR. EZ. MAKE IT 8 STAR', did: 'SPEED X1.6, DOUBLE SPIKES'},
+  {who: 'VIEWERS', said: 'ADD GRIEF NOT SOMETHING ELSE', did: 'ACTUAL GRIEF: RAIN, TEARS'},
+  {who: 'VIEWER', said: "TS NOT GRIEF THIS IS MISERY", did: 'SAD QUOTES WHEN YOU DIE'},
+  {who: '@Tarnished-s7l', said: 'RECREATE OPEN WINDOW', did: 'A WINDOW. OPEN IT.'},
+  {who: '@EHShinobi', said: 'MY CROC BRINGS MY SLIPPERS', did: 'CHOMP FOLLOWS YOU'},
+  {who: '@EHShinobi', said: 'BRINGS THE LEG OF THE GUY WHO BROKE IN', did: 'BURGLARS. CHOMP HANDLES THEM'},
+  {who: '@EHShinobi', said: 'LEGEN... WAIT FOR IT... DAIRY', did: 'MILK = 5 SEC INVINCIBLE'},
+  {who: '@yuliatkachenko2585', said: '(FIRE)(FIRE)(FIRE)', did: 'FIRE TRAIL, BURNS 1 SPIKE'},
+  {who: '@teamofey.studios', said: 'AWWWWW', did: 'PUPPY EARS, CUTE SPIKES'},
+  {who: '@Gavin-w7o4o', said: 'LOVE AND LOYALTY AND HAPPINESS', did: 'THE DOG WAITS AT THE FINISH'},
+  {who: '@AnonymousAny-u1j', said: 'VIBECODED SLOP', did: 'LITERAL SLOP'},
+  {who: '@AgKa-x2y', said: 'WAITING, LADS WE NEED TO WAIT', did: 'BOSS: DO NOTHING FOR 10 SEC'}
+];
+
+// ---------- the track ----------
+const SEC = {grief: [640, 1130], burg: [1250, 1680], milkwall: [1760, 1890], slop: [1950, 2340]};
+const CHECK = [0, 640, 1250, 1690, 1945, 2380];
+const BOSS_X = 2410, FINISH = 2520, WIN_X = 1190;
+function buildTrack(R) {
+  const L = [];
+  const sp = (x) => { L.push({t: 'spike', x}); if (R >= 1) L.push({t: 'spike', x: x + 10}); };
+  [160, 270, 360, 470, 560].forEach(sp);
+  [740, 850, 960, 1060].forEach(sp);
+  L.push({t: 'block', x: 900, w: 24, h: 14});
+  [1310, 1520].forEach(sp);
+  if (R >= 4) L.push({t: 'window', x: WIN_X});
+  if (R >= 6) { L.push({t: 'burglar', x: 1440}); L.push({t: 'burglar', x: 1650}); }
+  if (R >= 7) { L.push({t: 'milk', x: 1712}); for (let x = SEC.milkwall[0]; x <= SEC.milkwall[1]; x += 10) L.push({t: 'spike', x, tall: 1}); }
+  else [1790, 1870].forEach(sp);
+  [2040, 2170, 2290].forEach(sp);
+  L.forEach((o, i) => o.id = i);
+  return L;
+}
+
+// ---------- simulation (pure state, so the bot can look ahead) ----------
+let R = 12, TRACK = buildTrack(R);
+function newState() { return {x: 0, y: GY - CS, vy: 0, ground: true, t: 0, dead: false, deadT: 0, win: false, cp: 0, att: 1, milk: 0, milkUsed: false, shield: R >= 8 ? 1 : 0, burnt: {}, bur: {}, win0: 0, winOpen: 0, boss: 0, bossT: 0, bossDone: false, bossHit: 0, quote: '', rot: 0, done: false}; }
+function speed(s) { let v = R >= 1 ? 168 : 108; if (R >= 11 && s.x > SEC.slop[0] && s.x < SEC.slop[1]) v *= .55; return v; }
+function inSlop(s) { return R >= 11 && s.x + CS > SEC.slop[0] && s.x < SEC.slop[1]; }
+function burglarX(o, s) { const st = s.bur[o.id]; if (st && st.dead) return st.x; return o.x - Math.max(0, (s.t - (st ? st.t0 : s.t))) * 22; }
+function sim(s, press, ev) {
+  s.t += STEP; s.bossHit = Math.max(0, s.bossHit - STEP);
+  if (s.dead) { s.deadT += STEP; if (s.deadT > (R >= 3 ? 1.3 : .6)) respawn(s, ev); return; }
+  if (s.win) return;
+  // the window: stop, press to open
+  if (R >= 4 && !s.winOpen && s.x + CS >= WIN_X - 2 && s.x < WIN_X + 10) {
+    s.x = WIN_X - 2 - CS; s.win0 += STEP; s.rot = 0; s.y = GY - CS; s.vy = 0; s.ground = true;
+    if (press && s.win0 > .25) { s.winOpen = STEP; if (ev) ev.push('window'); }
+    return;
+  }
+  if (s.winOpen) s.winOpen += STEP;
+  // the boss: do nothing for 10 seconds
+  if (R >= 12 && !s.bossDone && s.x >= BOSS_X - 40) {
+    s.x = BOSS_X - 40; s.boss = 1; s.bossT += STEP; s.rot = 0; s.y = GY - CS; s.vy = 0; s.ground = true;
+    if (press && s.bossT > .6) { if (ev) ev.push('laser'); s.bossHit = .3; die(s, ev, 'THE WAIT SAW YOU MOVE'); return; }
+    if (s.bossT >= 10.6) { s.bossDone = true; s.boss = 0; if (ev) ev.push('bossdown'); }
+    return;
+  }
+  const v = speed(s);
+  s.x += v * STEP;
+  const jv = inSlop(s) ? -190 : -215;
+  if (press && s.ground) { s.vy = jv; s.ground = false; if (ev) ev.push('jump'); }
+  s.vy += 760 * STEP; s.y += s.vy * STEP;
+  let floor = GY - CS;
+  for (const o of TRACK) if (o.t === 'block' && s.x + CS > o.x && s.x < o.x + o.w) {
+    const top = GY - o.h - CS;
+    if (s.y <= top + 4 && s.vy >= 0) floor = Math.min(floor, top);
+    else if (s.y > top + 4) { die(s, ev); return; }
+  }
+  if (s.y >= floor) { s.y = floor; s.vy = 0; s.ground = true; } else s.ground = false;
+  s.rot = s.ground ? 0 : s.rot + STEP * 7;
+  s.milk = Math.max(0, s.milk - STEP);
+  // pick-ups and hazards
+  for (const o of TRACK) {
+    if (o.t !== 'burglar' && (o.x > s.x + 40 || o.x < s.x - 30)) continue;
+    if (o.t === 'burglar' && (o.x - s.x > 300 || o.x < s.x - 400)) continue;
+    if (o.t === 'milk' && !s.milkUsed && Math.abs(s.x + 6 - o.x) < 8) { s.milkUsed = true; s.milk = 5; if (ev) ev.push('milk'); }
+    if (o.t === 'spike' && !s.burnt[o.id]) {
+      const h = o.tall ? 14 : 10;
+      if (s.x + CS - 2 > o.x + 2 && s.x + 2 < o.x + 8 && s.y + CS > GY - h + 3) {
+        if (s.milk > 0) continue;
+        if (s.shield) { s.shield = 0; s.burnt[o.id] = 1; if (ev) ev.push('burn'); continue; }
+        die(s, ev); return;
+      }
+    }
+    if (o.t === 'burglar') {
+      let st = s.bur[o.id]; if (!st && o.x - s.x < 260) st = s.bur[o.id] = {t0: s.t, dead: false};
+      if (!st || st.dead) continue;
+      const bx = burglarX(o, s);
+      if (bx - s.x < 28 && R >= 6) { st.dead = true; st.x = bx; st.dt = s.t; if (ev) ev.push('chomp'); continue; }
+      if (Math.abs(bx - s.x) < 12 && s.y + CS > GY - 40) { die(s, ev); return; }
+    }
+  }
+  if (s.x >= FINISH) { s.win = true; if (ev) ev.push('win'); }
+  for (let i = CHECK.length - 1; i >= 0; i--) if (s.x >= CHECK[i]) { s.cp = Math.max(s.cp, i); break; }
+}
+function die(s, ev, why) {
+  if (s.dead) return; s.dead = true; s.deadT = 0;
+  s.quote = why || (R >= 3 ? MISERY[(s.att - 1) % MISERY.length] : '');
+  if (ev) ev.push('die');
+}
+function respawn(s, ev) {
+  s.dead = false; s.att++; s.x = CHECK[s.cp]; s.y = GY - CS; s.vy = 0; s.ground = true; s.milk = 0; s.rot = 0;
+  if (s.x < 1712) s.milkUsed = false;
+  s.shield = R >= 8 ? 1 : 0; s.bossT = 0; s.boss = 0; s.quote = '';
+  if (ev) ev.push('respawn');
+}
+function clone(s) { return JSON.parse(JSON.stringify(s)); }
+
+// ---------- game wrapper ----------
+const G = {mode: 'title', s: newState(), t: 0, hold: false, parts: [], trail: [], events: [], cam: 0, crocX: -40, crocBite: 0, rain: [], shake: 0, flash: 0, credits: 0};
+for (let i = 0; i < 80; i++) G.rain.push([Math.random() * W, Math.random() * H, 2 + Math.random() * 3]);
+function setRound(r) { R = r; TRACK = buildTrack(R); G.s = newState(); G.cam = 0; G.crocX = -40; G.parts = []; G.trail = []; }
+function start() { G.mode = 'play'; G.s = newState(); G.cam = 0; G.crocX = -40; G.parts = []; G.trail = []; G.events.push('start'); }
+function tick(dt) {
+  G.t += dt; G.shake = Math.max(0, G.shake - dt); G.flash = Math.max(0, G.flash - dt);
+  if (G.mode === 'play') {
+    const s = G.s, ev = [];
+    sim(s, G.hold, ev);
+    for (const e of ev) onEvent(e);
+    G.cam = Math.max(0, s.x - 90);
+    // Chomp: follows a little behind, dashes at burglars
+    if (R >= 5) {
+      let target = s.x - 58;
+      for (const o of TRACK) if (o.t === 'burglar') { const st = s.bur[o.id]; if (st && !st.dead) { const bx = burglarX(o, s); if (bx - s.x < 140 && bx > s.x) target = bx - 30; } }
+      if (s.dead) target = G.crocX;
+      G.crocX += Math.max(-400 * dt, Math.min(400 * dt, target - G.crocX)) ;
+      if (Math.abs(target - G.crocX) > 120) G.crocX = target;
+      G.crocBite = Math.max(0, G.crocBite - dt);
+    }
+    if (R >= 8 && !s.dead && ((G.t * 60) | 0) % 2 === 0) G.trail.push({x: s.x + 2, y: s.y + CS - 2 - Math.random() * 6, l: .5});
+    if (s.win) G.credits += dt;
+  }
+  for (const p of G.parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 200 * dt; p.l -= dt; }
+  G.parts = G.parts.filter(p => p.l > 0);
+  for (const p of G.trail) { p.l -= dt; p.y -= 14 * dt; }
+  G.trail = G.trail.filter(p => p.l > 0);
+}
+function boom(x, y, cols, n) { for (let i = 0; i < n; i++) { const a = i / n * 6.283, v = 40 + (i * 37 % 60); G.parts.push({x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, l: .6, c: cols[i % cols.length]}); } }
+function onEvent(e) {
+  const s = G.s; G.events.push(e);
+  if (e === 'die') { G.shake = .25; boom(s.x + 6, s.y + 6, R >= 9 ? ['#ff9ec0', '#ffffff'] : ['#2de2e6', '#ffffff', '#f9c80e'], 18); sfx(300, 60, .3, .06); }
+  if (e === 'jump') sfx(300, 600, .08, .025);
+  if (e === 'chomp') { G.crocBite = .4; G.shake = .2; sfx(200, 60, .2, .07); }
+  if (e === 'milk') { G.flash = .2; for (let i = 0; i < 4; i++) sfx(523 * (1 + i * .25), 800, .2, .03); }
+  if (e === 'burn') { boom(s.x + 10, GY - 4, ['#ff7a2d', '#ffd27a'], 12); sfx(900, 200, .2, .04); }
+  if (e === 'window') sfx(500, 900, .3, .04);
+  if (e === 'laser') { G.flash = .15; sfx(1200, 100, .4, .06); }
+  if (e === 'bossdown') { G.shake = .5; boom(BOSS_X + 30, 80, ['#b8a3ff', '#ffffff', '#ff2a6d'], 40); sfx(100, 40, .6, .08); }
+  if (e === 'win') { try { localStorage.setItem('cdash_done', '1'); } catch (er) {} for (let i = 0; i < 5; i++) sfx(523 * (1 + i * .25), 1046, .4, .04); }
+}
+
+// ---------- drawing ----------
+function rgba(c, a) { return `rgba(${c[0]},${c[1]},${c[2]},${a})`; }
+function inGrief(x) { return R >= 2 && x > SEC.grief[0] - 60 && x < SEC.grief[1] + 60; }
+function draw() {
+  const s = G.s, cam = Math.round(G.cam);
+  ctx.save();
+  if (G.shake > 0) ctx.translate(Math.round(Math.sin(G.t * 90) * 2), Math.round(Math.cos(G.t * 70) * 2));
+  // sky: neon night, grey in the grief, green-brown over the slop
+  const gk = R >= 2 ? Math.max(0, 1 - Math.max(0, Math.max(SEC.grief[0] - (cam + 160), (cam + 160) - SEC.grief[1])) / 120) : 0;
+  const sk = R >= 11 ? Math.max(0, 1 - Math.max(0, Math.max(SEC.slop[0] - (cam + 160), (cam + 160) - SEC.slop[1])) / 120) : 0;
+  const top = [14 + 60 * gk + 10 * sk, 8 + 60 * gk + 30 * sk, 40 + 40 * gk - 20 * sk], bot = [60 + 30 * gk - 30 * sk, 20 + 70 * gk + 40 * sk, 90 + 10 * gk - 60 * sk];
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, rgba(top.map(Math.round), 1)); g.addColorStop(1, rgba(bot.map(Math.round), 1));
+  ctx.fillStyle = g; ctx.fillRect(-4, -4, W + 8, H + 8);
+  // far city
+  for (let i = 0; i < 24; i++) { const bx = ((i * 53 - cam * .3) % 640 + 640) % 640 - 40, bh = 30 + (i * 37 % 50); ctx.fillStyle = gk > .5 ? '#5a5a66' : (sk > .5 ? '#2a3a20' : '#1a1040'); ctx.fillRect(bx, GY - bh, 30, bh); }
+  // ground
+  ctx.fillStyle = gk > .5 ? '#3a3a44' : '#120a30'; ctx.fillRect(0, GY, W, H - GY);
+  ctx.fillStyle = gk > .5 ? '#8a8a9a' : '#2de2e6'; ctx.fillRect(0, GY, W, 1);
+  for (let x = -((cam) % 20); x < W; x += 20) { ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.fillRect(x, GY + 1, 1, H - GY); }
+  // slop
+  if (R >= 11) { const x0 = SEC.slop[0] - cam, x1 = SEC.slop[1] - cam; if (x1 > 0 && x0 < W) { ctx.fillStyle = '#6aa832'; ctx.fillRect(x0, GY - 5, x1 - x0, 5 + (H - GY)); ctx.fillStyle = '#9ee05a'; for (let x = x0; x < x1; x += 6) ctx.fillRect(x, GY - 6 - Math.round(Math.sin(G.t * 4 + x * .3) * 1.5), 4, 2); text('SLOP', (x0 + 40), GY + 10, 2, '#2a4a10', 'l', false); } }
+  // the window
+  if (R >= 4) {
+    const wx = WIN_X - cam; if (wx > -40 && wx < W + 40) {
+      const o = Math.min(1, s.winOpen / .5);
+      ctx.fillStyle = '#5a3a2a'; ctx.fillRect(wx, GY - 70, 14, 70 - 22); ctx.fillRect(wx, GY - 70, 14, 4);
+      ctx.fillStyle = '#ffe9b0'; ctx.fillRect(wx + 2, GY - 22, 10, 22);
+      ctx.fillStyle = '#8ad0ff'; if (o < 1) { ctx.fillRect(wx + 2, GY - 22, Math.round(5 * (1 - o)), 22); ctx.fillRect(wx + 12 - Math.round(5 * (1 - o)), GY - 22, Math.round(5 * (1 - o)), 22); }
+      ctx.fillStyle = '#3a2418'; ctx.fillRect(wx, GY - 24, 14, 2); ctx.fillRect(wx + 6, GY - 22, 2, o < 1 ? 22 : 0);
+      if (!s.winOpen && s.x + CS >= WIN_X - 30 && !s.dead) text('TAP TO OPEN', wx + 7, GY - 84, 1, '#ffffff', 'c');
+    }
+  }
+  // spikes
+  for (const o of TRACK) {
+    const x = o.x - cam; if (x < -20 || x > W + 20) continue;
+    if (o.t === 'spike' && !s.burnt[o.id]) {
+      const h = o.tall ? 14 : 10;
+      ctx.fillStyle = gk > .5 && o.x > SEC.grief[0] && o.x < SEC.grief[1] ? '#b0b0c0' : '#ff2a6d';
+      for (let r = 0; r < h; r++) { const w = Math.max(1, Math.round(10 * (r + 1) / h)); ctx.fillRect(x + 5 - (w >> 1), GY - h + r, w, 1); }
+      if (R >= 9) { ctx.fillStyle = '#ffffff'; ctx.fillRect(x + 3, GY - 5, 1, 1); ctx.fillRect(x + 6, GY - 5, 1, 1); ctx.fillStyle = '#1a0010'; ctx.fillRect(x + 4, GY - 3, 2, 1); }
+    }
+    if (o.t === 'block') { ctx.fillStyle = '#2de2e6'; ctx.fillRect(x, GY - o.h, o.w, o.h); ctx.fillStyle = '#0d0628'; ctx.fillRect(x + 2, GY - o.h + 2, o.w - 4, o.h - 4); }
+    if (o.t === 'milk' && !s.milkUsed) { const y = GY - 26 + Math.round(Math.sin(G.t * 4) * 2); ctx.fillStyle = '#ffffff'; ctx.fillRect(x - 4, y, 8, 12); ctx.fillStyle = '#4a9aff'; ctx.fillRect(x - 4, y + 4, 8, 4); ctx.fillStyle = '#ffffff'; ctx.fillRect(x - 2, y - 3, 4, 3); text('MILK', x, y - 10, 1, '#ffffff', 'c'); }
+    if (o.t === 'burglar') {
+      const st = s.bur[o.id], bx = (st ? burglarX(o, s) : o.x) - cam;
+      if (st && st.dead) { if (s.t - st.dt < 1.2) { const fl = (s.t - st.dt) * 260; sprite(PERSON, Math.round(bx + fl) - 10, GY - 42 - Math.round(Math.abs(Math.sin((s.t - st.dt) * 14)) * 8), BPAL, false, 2); } ctx.fillStyle = '#e8e8e8'; ctx.fillRect(Math.round(bx) - 6, GY - 5, 12, 5); ctx.fillRect(Math.round(bx) - 6, GY - 8, 6, 3); ctx.fillStyle = '#d04040'; ctx.fillRect(Math.round(bx) - 4, GY - 3, 9, 1); }
+      else sprite(PERSON, Math.round(bx) - 10, GY - 42, BPAL, true, 2);
+    }
+  }
+  // boss
+  if (R >= 12 && !s.bossDone) {
+    const bx = BOSS_X + 30 - cam; if (bx < W + 60) {
+      const y = 70 + Math.round(Math.sin(G.t * 2) * 3);
+      ctx.fillStyle = '#2a1a4a'; ctx.beginPath(); ctx.arc(bx, y, 26, 0, 6.29); ctx.fill(); ctx.strokeStyle = '#b8a3ff'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(bx, y, 12, 0, 6.29); ctx.fill();
+      const look = s.x < bx + cam ? -1 : 1; ctx.fillStyle = '#ff2a6d'; ctx.fillRect(bx - 4 + look * 4, y - 4, 8, 8);
+      ctx.fillStyle = '#b8a3ff'; for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; ctx.fillRect(Math.round(bx + Math.cos(a) * 21) - 1, Math.round(y + Math.sin(a) * 21) - 1, 2, 2); }
+      text('THE WAIT', bx, y - 40, 1, '#b8a3ff', 'c');
+      if (s.boss) {
+        const left = Math.max(0, 10.6 - s.bossT); text(left > 10 ? "DON'T MOVE" : String(Math.ceil(left)), bx, y + 36, left > 10 ? 1 : 3, '#ffffff', 'c');
+        if (G.hold || s.bossHit > 0) { ctx.fillStyle = 'rgba(255,42,109,.85)'; ctx.fillRect(s.x - cam, y - 1, bx - (s.x - cam), 3); }
+      }
+    }
+  }
+  // finish + the dog
+  { const fx = FINISH - cam; if (fx < W + 30) {
+    for (let y = 0; y < 60; y += 6) { ctx.fillStyle = (y / 6) % 2 ? '#ffffff' : '#111111'; ctx.fillRect(fx, GY - 60 + y, 3, 6); }
+    if (R >= 10) { sprite(DOG, fx + 8, GY - 22, DPAL, true, 2); if (s.win) for (let i = 0; i < 4; i++) { const hy = GY - 16 - ((G.t * 18 + i * 9) % 30); ctx.fillStyle = '#ff5070'; ctx.fillRect(fx + 16 + (i % 2) * 10, Math.round(hy) - 12, 4, 3); } }
+  } }
+  // fire trail
+  for (const p of G.trail) { const x = p.x - cam; ctx.fillStyle = p.l > .3 ? '#ffd27a' : '#ff5a2d'; ctx.fillRect(Math.round(x - (.5 - p.l) * 30), Math.round(p.y), 2, 2); }
+  // Chomp
+  if (R >= 5 && G.mode === 'play') { const cx = Math.round(G.crocX - cam); sprite(G.crocBite > 0 ? CROCJ : (((G.t * 8) | 0) % 2 ? CROC : CROC2), cx - 24, GY - 14, CPAL, false, 2); ctx.fillStyle = '#4a7ac0'; if (G.crocBite <= 0) { ctx.fillRect(cx + 20, GY - 8, 6, 3); ctx.fillRect(cx + 18, GY - 5, 6, 3); ctx.fillStyle = '#e8e8f0'; ctx.fillRect(cx + 20, GY - 9, 2, 1); } }
+  if (G.crocBite > 0 && R >= 6) text('CHOMP!', Math.round(G.crocX - cam) + 10, GY - 34, 2, '#9cff57', 'c');
+  // the cube
+  if (G.mode === 'play' && !s.dead) drawCube(s.x - cam, s.y, s, gk);
+  for (const p of G.parts) { ctx.fillStyle = p.c; ctx.fillRect(Math.round(p.x - cam), Math.round(p.y), 2, 2); }
+  // rain over the grief
+  if (gk > 0) { ctx.fillStyle = `rgba(200,210,230,${(.5 * gk).toFixed(2)})`; for (const r of G.rain) { const y = (r[1] + G.t * 220) % H, x = (r[0] - G.t * 30 + W) % W; ctx.fillRect(Math.round(x), Math.round(y), 1, r[2]); } }
+  ctx.restore();
+  if (G.mode === 'play') hud(s);
+  if (G.mode === 'title') title();
+  if (G.flash > 0) { ctx.fillStyle = `rgba(255,255,255,${Math.min(1, G.flash * 3).toFixed(2)})`; ctx.fillRect(0, 0, W, H); }
+}
+function drawCube(x, y, s, gk) {
+  x = Math.round(x); y = Math.round(y);
+  ctx.save(); ctx.translate(x + 6, y + 6); ctx.rotate(Math.round(s.rot / 1.571) * 1.571 * 0 + (s.ground ? 0 : s.rot));
+  const milk = s.milk > 0, c = milk ? `hsl(${(G.t * 600) % 360},90%,60%)` : (gk > .5 ? '#9aa0b8' : '#f9c80e');
+  ctx.fillStyle = c; ctx.fillRect(-6, -6, 12, 12); ctx.fillStyle = '#05010f'; ctx.fillRect(-4, -4, 8, 8); ctx.fillStyle = c; ctx.fillRect(-3, -3, 6, 6);
+  ctx.fillStyle = '#05010f'; ctx.fillRect(-2, -2, 1, 2); ctx.fillRect(1, -2, 1, 2);
+  if (gk > .5 && R >= 2) { ctx.fillStyle = '#05010f'; ctx.fillRect(-2, 2, 4, 1); ctx.fillStyle = '#6ac0ff'; ctx.fillRect(-2, 0 + ((G.t * 6 | 0) % 4), 1, 2); }
+  else { ctx.fillStyle = '#05010f'; ctx.fillRect(-2, 1, 4, 1); }
+  if (R >= 9) { ctx.fillStyle = '#8a5a22'; ctx.fillRect(-7, -8, 3, 5); ctx.fillRect(4, -8, 3, 5); }
+  ctx.restore();
+  if (R >= 8 && s.shield) { ctx.fillStyle = 'rgba(255,122,45,.35)'; ctx.fillRect(x - 2, y - 2, 16, 16); }
+  if (milk) text('LEGEN-DAIRY', x + 6, y - 14, 1, '#ffffff', 'c');
+}
+function hud(s) {
+  ctx.fillStyle = 'rgba(5,1,15,.55)'; ctx.fillRect(0, 0, W, 11);
+  text('ATTEMPT ' + s.att, 4, 3, 1, '#ffffff');
+  const pc = Math.min(100, Math.floor(s.x / FINISH * 100));
+  ctx.fillStyle = '#2a2a3e'; ctx.fillRect(110, 4, 100, 3); ctx.fillStyle = '#9cff57'; ctx.fillRect(110, 4, pc, 3); text(pc + '%', 214, 3, 1, '#9cff57');
+  text('COMMENT DASH', W - 4, 3, 1, '#f9c80e', 'r');
+  if (s.dead && s.quote) { const q = s.quote; ctx.fillStyle = 'rgba(255,255,255,.92)'; const w = q.length * 4 + 8; const bx = Math.max(4, Math.min(W - w - 4, s.x - G.cam - w / 2)); ctx.fillRect(bx, s.y - 26, w, 11); ctx.fillRect(Math.round(s.x - G.cam), s.y - 15, 3, 3); text(q, bx + 4, s.y - 23, 1, '#1a1030', 'l', false); }
+  if (s.win && G.credits > .8) credits();
+}
+function credits() {
+  const a = Math.min(.85, (G.credits - .8) * 1.5); ctx.fillStyle = `rgba(5,1,15,${a.toFixed(2)})`; ctx.fillRect(0, 0, W, H);
+  if (G.credits < 1.4) return;
+  text('DESIGNED BY YOU', W / 2, 14, 2, '#f9c80e', 'c');
+  const off = Math.max(0, (G.credits - 3) * 9);
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 30, W, H - 40); ctx.clip();
+  for (let i = 1; i <= 12; i++) { const y = 36 + (i - 1) * 13 - off; text(i + '. ' + COMMENTS[i].who.replace('@', ''), 20, y, 1, '#2de2e6'); text(COMMENTS[i].said.slice(0, 34), 150, y, 1, '#ffffff'); }
+  ctx.restore();
+  if (((G.t * 2) | 0) % 2 === 0) text('TAP TO PLAY AGAIN', W / 2, H - 9, 1, '#9cff57', 'c');
+}
+function title() {
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0e0830'); g.addColorStop(1, '#3a1060'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#120a30'; ctx.fillRect(0, GY, W, H - GY); ctx.fillStyle = '#2de2e6'; ctx.fillRect(0, GY, W, 1);
+  text('COMMENT', W / 2, 26, 5, '#f9c80e', 'c'); text('DASH', W / 2, 56, 5, '#2de2e6', 'c');
+  text('A GAME DESIGNED BY YOUR COMMENTS', W / 2, 90, 1, '#ffffff', 'c');
+  text('12 COMMENTS. 1 GAME. BUILT BY AI.', W / 2, 102, 1, '#b8a3ff', 'c');
+  sprite(CROC, 40, GY - 14, CPAL, false, 2); sprite(DOG, 236, GY - 22, DPAL, true, 2);
+  const y = GY - 12 - Math.abs(Math.sin(G.t * 4)) * 14; ctx.fillStyle = '#f9c80e'; ctx.fillRect(150, Math.round(y), 12, 12); ctx.fillStyle = '#05010f'; ctx.fillRect(152, Math.round(y) + 2, 8, 8); ctx.fillStyle = '#f9c80e'; ctx.fillRect(153, Math.round(y) + 3, 6, 6);
+  if (((G.t * 2) | 0) % 2 === 0) text('TAP / SPACE TO PLAY', W / 2, 124, 2, '#9cff57', 'c');
+  text('HOLD TO JUMP', W / 2, 166, 1, '#b8a3ff', 'c');
+  if (!REC && innerHeight > innerWidth) { ctx.fillStyle = 'rgba(5,1,15,.8)'; ctx.fillRect(0, 136, W, 18); text('TURN YOUR PHONE SIDEWAYS FOR A BIGGER SCREEN', W / 2, 142, 1, '#ffffff', 'c'); }
+}
+
+// ---------- audio ----------
+let ac = null;
+function actx() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch (e) {} }
+function sfx(f1, f2, d, v) {
+  if (REC || !ac) return;
+  const o = ac.createOscillator(), gn = ac.createGain(), t = ac.currentTime; o.type = 'square';
+  o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + d); gn.gain.setValueAtTime(v || .05, t); gn.gain.exponentialRampToValueAtTime(.001, t + d);
+  o.connect(gn); gn.connect(ac.destination); o.start(t); o.stop(t + d);
+}
+
+// ---------- input: one button ----------
+function press() { actx(); if (G.mode === 'title') { start(); return; } if (G.s.win && G.credits > 2) { G.mode = 'title'; G.credits = 0; return; } G.hold = true; }
+addEventListener('keydown', e => { if (e.repeat) return; if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'Enter') { press(); e.preventDefault(); } });
+addEventListener('keyup', e => { if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'Enter') G.hold = false; });
+addEventListener('pointerdown', e => { press(); e.preventDefault(); });
+addEventListener('pointerup', () => { G.hold = false; }); addEventListener('pointercancel', () => { G.hold = false; });
+function fit() { const k = Math.min(innerWidth / W, innerHeight / H); cv.style.width = Math.floor(W * k) + 'px'; cv.style.height = Math.floor(H * k) + 'px'; }
+addEventListener('resize', fit); fit();
+
+window.GAME = {G, S: G, sim, newState, clone, tick, draw, start, setRound, setHold: h => { G.hold = h; }, TRACK: () => TRACK, R: () => R, COMMENTS, FINISH, BOSS_X, WIN_X, CHECK, SEC};
+if (!REC) {
+  let last = performance.now(), acc = 0;
+  (function loop(now) { acc += Math.min(.1, (now - last) / 1000); last = now; while (acc >= STEP) { tick(STEP); acc -= STEP; } draw(); requestAnimationFrame(loop); })(last);
+} else draw();
+})();
+
+</script>
+<a id="al-home" href="../index.html" aria-label="Back to Arcade Lab">&#9664; ARCADE LAB</a>
+<style>#al-home{position:fixed;top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));z-index:9;font:bold 12px/1 monospace;letter-spacing:1px;color:#f9c80e;background:rgba(0,0,0,.6);border:2px solid #f9c80e;padding:9px 10px;text-decoration:none}#al-home.hide{display:none}</style>
+<script>setInterval(function(){var a=document.getElementById('al-home');if(window.GAME&&GAME.S)a.classList.toggle('hide',GAME.S.mode!=='title');},250);</script>
+<script src="../play.js?v=1"></script>
+</body>
+</html>

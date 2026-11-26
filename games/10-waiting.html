@@ -26,6 +26,7 @@ const W = 180, H = 320, STEP = 1 / 60, FLOOR = 236, DOOR_X = 148, HOUR = 1.6; //
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 ctx.imageSmoothingEnabled = false;
 const REC = /[?&]rec/.test(location.search);
+const PADS = !REC || /[?&]pads/.test(location.search);
 const F = {A:'010101111101101',B:'110101110101110',C:'011100100100011',D:'110101101101110',E:'111100110100111',F:'111100110100100',G:'011100101101011',H:'101101111101101',I:'111010010010111',J:'001001001101010',K:'101101110101101',L:'100100100100111',M:'101111111101101',N:'101111111111101',O:'010101101101010',P:'110101110100100',Q:'010101101110011',R:'110101110101101',S:'011100010001110',T:'111010010010010',U:'101101101101111',V:'101101101101010',W:'101101111111101',X:'101101010101101',Y:'101101010010010',Z:'111001010100111','0':'111101101101111','1':'010110010010111','2':'110001010100111','3':'110001010001110','4':'101101111001001','5':'111100110001110','6':'011100111101111','7':'111001010010010','8':'111101111101111','9':'111101111001110','!':'010010010000010',':':'000010000010000','-':'000000111000000','%':'101001010100101','.':'000000000000010','/':'001001010100100',' ':'000000000000000'};
 F['#'] = '101111101111101'; F["'"] = '010010000000000'; F['?'] = '110001010000010'; F[':'] = '000010000010000'; F['+'] = '000010111010000';
 const WIDE = {M: '1000111011101011000110001', W: '1000110001101011101110001'};
@@ -354,7 +355,7 @@ function draw() {
   if (S.fade > 0) { ctx.fillStyle = `rgba(0,0,0,${S.fade.toFixed(2)})`; ctx.fillRect(0, 0, W, H); }
   if (S.phase === 'theend') { text('THE END', W / 2, 120, 4, '#ffe08a', 'c'); if (S.phaseT > 1.2) { text(S.croc ? 'CHOMP GUARDED THE HOUSE' : 'THANK YOU FOR WAITING', W / 2, 156, 1, '#cfd5ee', 'c'); if (((S.t * 2) | 0) % 2 === 0) text('TAP TO CONTINUE', W / 2, 190, 2, '#ffffff', 'c'); } }
   if (S.ff && S.phase === 'day') text('>>', W - 8, 46, 2, 'rgba(255,224,138,.8)', 'r');
-  if (!REC && (S.mode === 'room' || S.mode === 'hall') && S.phase !== 'theend') pads();
+  if (PADS && (S.mode === 'room' || S.mode === 'hall') && S.phase !== 'theend') pads();
   if (S.mode === 'room' && S.phase === 'day' && S.phaseT < 1.6) { const a = Math.max(0, 1 - S.phaseT / 1.6); ctx.fillStyle = `rgba(0,0,0,${(a * .8).toFixed(2)})`; ctx.fillRect(0, 40, W, H - 40); if (S.croc) { text('MEET', W / 2, 124, 3, '#ffffff', 'c'); text('CHOMP', W / 2, 146, 4, '#9cff57', 'c'); } else text('DAY ' + D().day, W / 2, 140, 3, '#ffe08a', 'c'); }
   if (S.mode === 'room' && S.phase === 'night' && S.phaseT < 1.6) { const a = Math.max(0, 1 - S.phaseT / 1.6); ctx.fillStyle = `rgba(0,0,0,${(a * .8).toFixed(2)})`; ctx.fillRect(0, 40, W, H - 40); text('NIGHT', W / 2, 130, 3, '#cfd5ee', 'c'); text('02:00', W / 2, 152, 2, '#cfd5ee', 'c'); }
   if (S.mode === 'hall' && S.ownerWalk.t < 2.4) { const a = Math.max(0, 1 - S.ownerWalk.t / 2.4); ctx.fillStyle = `rgba(0,0,0,${(a * .85).toFixed(2)})`; ctx.fillRect(0, 40, W, H - 40); text('NOW YOU ARE', W / 2, 120, 2, '#ffffff', 'c'); text('THE OWNER', W / 2, 140, 3, '#ffe08a', 'c'); }
